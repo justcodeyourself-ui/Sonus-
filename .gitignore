@@ -1,0 +1,9 @@
+/target/
+/dist/
+/*.exe
+/*.pdb
+/*.log
+/qa-output/*
+!/qa-output/codecs/
+*.tmp
+*.bak
