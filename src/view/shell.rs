@@ -1,6 +1,7 @@
 use super::*;
 #[derive(Default)]
 pub(crate) struct Desktop {
+    pub picker:super::playlist::SongPicker,
     pub origins: Vec<motion::Origin>,
 pub in_sidebar:bool,
     pub closing: Option<Instant>,
@@ -148,11 +149,11 @@ impl App {
     }
     pub(super) fn appearance(&mut self, ui: &mut Ui) {
         section(ui, "Appearance");
-        let w = (ui.available_width() - 28.) / 3.;
+        let w = (ui.available_width() - 40.) / 4.;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.;
-            for (index, label) in ["Dark", "White", "Liquid glass"].into_iter().enumerate() {
-                let selected = if self.db.glass {
+            for (index, label) in ["Dark", "White", "Liquid glass", "Graphite"].into_iter().enumerate() {
+                let selected = if self.db.gray {index==3} else if self.db.glass {
                     index == 2
                 } else if self.db.light {
                     index == 1
@@ -170,7 +171,7 @@ impl App {
                         C::from_gray(245)
                     } else if index == 2 {
                         C::from_gray(62)
-                    } else {
+                    } else if index==3 {C::from_gray(44)} else {
                         C::from_gray(7)
                     },
                 );
@@ -253,7 +254,11 @@ impl App {
                 );
                 if res.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     self.db.light = white;
+                    self.db.gray=index==3;
                     self.db.glass = index == 2;
+                    if !self.db.glass { self.wallpaper=None; }
+                    #[cfg(windows)]
+                    if self.db.glass {spawn_wallpaper_load(self.events.clone());}
 
                     theme(ui.ctx(), white);
                     self.dirty();
@@ -284,7 +289,7 @@ impl App {
                         C::from_rgba_unmultiplied(255, 255, 255, 190)
                     }
                 } else if dark {
-                    C::from_gray(21)
+                    if self.db.gray{C::from_gray(61)}else{C::from_gray(21)}
                 } else {
                     C::WHITE
                 };

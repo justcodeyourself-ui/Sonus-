@@ -63,7 +63,7 @@ Every layer of **Sonus** — the GPU-rendered Liquid-Glass UI, audio decoding, D
     <td width="50%" valign="top">
 
 #### Experience & Connectivity
-- **Obsidian & Crimson Liquid-Glass UI** — Native `eframe`/`glow` interface with Windows DWM wallpaper blur, macOS/Linux window compositor support, bundled `sonus-symbols.ttf` glyphs, light/dark modes, and **Reduce motion** accessibility.
+- **Obsidian & Crimson Liquid-Glass UI** — Native `eframe`/`glow` interface with Windows DWM wallpaper blur, macOS/Linux window compositor support, bundled `sonus-symbols.ttf` glyphs, Graphite, light and dark modes, and **Reduce motion** accessibility.
 - **Blended song-artwork cards** — Browse categories and Featured Public Playlists blend real song and playlist artwork directly across rounded cards instead of static vector emblems.
 - **Live synced lyrics** — Word-level and timed LRC/LRCLIB highlighting with smooth focus scrolling, manual offset adjustment, and seek-on-click.
 - **Spotify, Canvas & Listen Together** — Public Spotify playlist/embed import with YouTube Music track matching, optional Spotify PKCE library view, synchronized Listen Together rooms, WebDAV streaming/downloads, and Replay listening stats with poster export (`GDI` on Windows, `ab_glyph` on Linux/macOS).
@@ -101,6 +101,12 @@ On Windows, run `Sonus.exe` directly or install per-user via `Sonus-Setup.exe` (
 3. **Links & Presence** — Click **GitHub** in **Settings** (or via **Sonus on GitHub** in Settings footer / Discord Rich Presence) to open `https://github.com/justcodeyourself-ui/Sonus-`. Discord Rich Presence works locally without login on Windows, macOS, and Linux.
 
 ---
+
+## Finding songs in a playlist
+
+Type in **Find in playlist** to filter by title, artist or album. Select **Add songs** to browse device tracks, favorites and recent online songs. Press Enter or **Search online** to request online results. Select **+ Add** for each song, then **Done**. Edits are stored in your Sonus library.
+
+Choose **Settings > Appearance > Graphite** for an opaque gray theme with red accents. Liquid glass remains the default.
 
 ## <a id="controls"></a>Keyboard Shortcuts
 

@@ -208,6 +208,8 @@ pub struct Library {
     pub light: bool,
     pub glass: bool,
     #[serde(default)]
+    pub gray: bool,
+    #[serde(default)]
     pub live_glass_initialized: bool,
     pub close_to_tray: bool,
     pub lyrics_offset: f32,
@@ -299,6 +301,7 @@ impl Default for Library {
             reduce: false,
             light: false,
             glass: true,
+            gray:false,
             live_glass_initialized: true,
             close_to_tray: false,
             lyrics_offset: 0.,

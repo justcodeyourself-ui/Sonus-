@@ -131,7 +131,7 @@ impl App {
             26 | 63 | 100 | 139 | 202 | 252 | 297 | 344 | 397 | 472 | 532 | 592 | 657 | 722
             | 792 | 864 | 929 | 974 | 1036 | 1108 | 1180 | 1205 | 1253 | 1280 | 1302 | 1348
             | 1418 | 1474 | 1536 | 1605 | 1658 | 1805 | 1860 | 1920 | 2059 | 2140 | 2229 | 2311
-            | 2391 | 2568 | 2634 | 2710 => {
+            | 2391 | 2568 | 2634 | 2710 | 2780 | 2850 | 2910 => {
                 self.qa.pending.push(format!("view{f}.png"));
                 ctx.send_viewport_cmd(Cmd::Screenshot(Default::default()));
             }
@@ -498,6 +498,33 @@ impl App {
             2575 => self.seek(1.60),
             2650 => self.seek(2.78),
             2725 => {
+                self.action(Action::Stop);
+                self.db.gray=true;
+                self.db.glass=false;
+                self.db.light=false;
+                self.db.reduce=true;
+                self.go(Settings);
+                self.settings_query.clear();
+                self.settings_tab=4;
+            }
+            2790=>{
+                let name="Silent session";
+                self.db.lists.insert(name.into(),vec![]);
+                self.go(List(name.into()));
+                self.ui_state.picker.name=name.into();
+                self.ui_state.picker.adding=true;
+            }
+            2860=>{
+                let name="Silent session";
+                assert!(self.add_local_song(name,0));
+                assert!(!self.add_local_song(name,0));
+                assert_eq!(self.db.lists[name],vec![0]);
+                self.ui_state.picker.adding=false;
+                self.ui_state.picker.query=self.db.tracks[0].title.clone();
+                assert!(!self.ui_state.picker.query.is_empty());
+                self.qa.log.push_str("Graphite, playlist add and duplicate prevention passed\n");
+            }
+            2930 => {
                 self.action(Action::Stop);
                 let mut d = std::mem::take(&mut self.qa.durations);
                 d.sort_by(f32::total_cmp);

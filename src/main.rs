@@ -252,6 +252,7 @@ struct YtMusicState {
     recent_tracks: Vec<innertube::YtTrack>,
     home_recs: Option<innertube::YtPage>,
     home_busy: bool,
+    home_retry_at: Option<Instant>,
 }
 #[derive(Default)]
 struct SpotifyState {
@@ -646,8 +647,8 @@ impl App {
         if !skip_rpc {
             #[cfg(windows)]
             {
-                #[cfg(feature="qa")]if !qa_flag(){spawn_wallpaper_load(events.clone());}
-                #[cfg(not(feature="qa"))]spawn_wallpaper_load(events.clone());
+                #[cfg(feature="qa")]if db.glass && !qa_flag(){spawn_wallpaper_load(events.clone());}
+                #[cfg(not(feature="qa"))]if db.glass{spawn_wallpaper_load(events.clone());}
             }
             let ev_up = events.clone();
             thread::spawn(move || {
@@ -761,6 +762,7 @@ impl App {
         }
     }
     fn go(&mut self, p: Page) {
+        if p!=self.page {self.ui_state.picker=Default::default();}
         self.toast = None;
         if let Some(tab) = match p {
             Lyrics => Some(1),
@@ -1822,7 +1824,7 @@ impl App {
         let ev = self.events.clone();
         thread::spawn(move || {
             let mut batch: Vec<(String, Vec<String>)> = Vec::with_capacity(pending.len());
-            for chunk in pending.chunks(4) {
+            for chunk in pending.chunks(2) {
                 let handles: Vec<_> = chunk
                     .iter()
                     .map(|(key, q, is_sp)| {
@@ -2617,10 +2619,9 @@ impl App {
             }
             Event::MissingArt(k) => {
                 self.art_pending.remove(&k);
-                if k.starts_with("https://") {
-                    if self.art_failed.len() < 128 {
-                        self.art_failed.insert(k);
-                    }
+                if k.starts_with("https://") || k.starts_with("hd:") {
+                    if self.art_failed.len() >= 256 {self.art_failed.clear();}
+                    self.art_failed.insert(k);
                 } else {
                     for t in &mut self.db.tracks {
                         if t.cover.as_ref() == Some(&k) {
@@ -2648,15 +2649,16 @@ impl App {
             }
             Event::Art(name, img, color) => {
                 self.art_pending.remove(&name);
-                const ART_CACHE_CAP: usize = 320;
-                if self.art.len() >= ART_CACHE_CAP
+                const ART_BYTES:usize=20*1024*1024;
+                let mut bytes=img.pixels.len()*4+self.art.values().map(|(t,_)|t.byte_size()).sum::<usize>();
+                while (bytes>ART_BYTES||self.art.len()>=96)
                     && let Some(k) = self
                         .art
                         .keys()
                         .min_by_key(|k| self.art_used.get(*k).copied().unwrap_or(0))
                         .cloned()
                 {
-                    self.art.remove(&k);
+                    if let Some((tex,_))=self.art.remove(&k){bytes=bytes.saturating_sub(tex.byte_size());}
                     self.art_used.remove(&k);
                 }
                 self.art_used.insert(name.clone(), self.frame_seq);
@@ -3084,6 +3086,10 @@ impl App {
                         self.dirty();
                     }
                     self.yt.home_recs = Some(page);
+                    self.yt.home_retry_at = None;
+                } else {
+                    // Repainting the home screen must not initiate an immediate retry loop.
+                    self.yt.home_retry_at = Some(Instant::now() + Duration::from_secs(60));
                 }
             }
             Event::YtStreamInfo(n, fmt, kbps, loudness_db) if n == self.serial => {
@@ -3115,6 +3121,7 @@ impl App {
                 let _ = self.analyzer.save(&self.home);
             }
             Event::Wallpaper(w, h, rgba) => {
+                if !self.db.glass{return}
                 let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
                 self.wallpaper = Some(self.events.1.load_texture(
                     "desktop-wallpaper-blur",
@@ -3680,6 +3687,12 @@ impl App {
         if self.yt.home_recs.is_some() || self.yt.home_busy {
             return;
         }
+        if let Some(deadline) = self.yt.home_retry_at
+            && let Some(delay) = deadline.checked_duration_since(Instant::now())
+        {
+            self.events.1.request_repaint_after(delay);
+            return;
+        }
         self.yt.home_busy = true;
         let mut session = self.yt.session.clone();
         let ev = self.events.clone();
@@ -3744,8 +3757,10 @@ impl eframe::App for App {
             [0., 0., 0., 1.]
         }
     }
-    #[cfg(feature = "qa")]
     fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        // Limit font atlas row width while allowing growth for larger glyph sets.
+        input.max_texture_side = Some(input.max_texture_side.unwrap_or(2048).min(2048));
+        #[cfg(feature="qa")]
         if self.qa_active {
             self.qa.pointer_test(_ctx, input);
         }
@@ -3781,6 +3796,7 @@ impl eframe::App for App {
         }
         self.keys(ctx);
         self.render(ctx);
+        view::visible_fonts(ctx,self.db.light);
         #[cfg(feature = "qa")]
         if self.qa_active {
             self.verify(ctx);

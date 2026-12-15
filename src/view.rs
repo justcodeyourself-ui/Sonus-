@@ -4,6 +4,7 @@ use super::*;
 pub(crate) use shell::Desktop;
 use shell::is_glass;
 mod library;
+mod playlist;
 mod network;
 mod stage;
 mod words;
@@ -38,7 +39,9 @@ fn muted(ui: &Ui) -> C {
         C::from_gray(84)
     }
 }
+const GRAPHITE:C=C::from_gray(44);
 fn surface(ui: &Ui) -> C {
+    if ui.visuals().panel_fill==GRAPHITE {return C::from_gray(64)}
     if is_glass(ui) {
         if ui.visuals().dark_mode {
             C::from_rgba_unmultiplied(14, 14, 18, 92)
@@ -62,7 +65,40 @@ fn clock(t: f32) -> String {
     let s = t as u32;
     format!("{}:{:02}", s / 60, s % 60)
 }
+fn script(name:&str)->u8 {
+ match name {"indic"=>1,"hangul"=>2,"japanese"=>4,"cjk"=>if cfg!(unix){14}else{8},_=>0}
+}
+fn scripts(text:&str)->u8{
+ if text.is_ascii(){return 0}
+ text.chars().fold(0,|mask,c|mask|match c as u32{
+ 0x900..=0xdff|0x1cd0..=0x1cff=>1,
+ 0x1100..=0x11ff|0x3130..=0x318f|0xac00..=0xd7ff=>2,
+ 0x3040..=0x30ff|0xff66..=0xff9f=>4,
+ 0x3000..=0x303f|0x3400..=0x9fff|0xf900..=0xfaff|0xff01..=0xff60=>8,_=>0})
+}
+pub fn visible_fonts(ctx:&Context,light:bool){
+ let id=Id::new("script-fonts");
+ let old=ctx.data(|d|d.get_temp::<u8>(id).unwrap_or_default());
+ if old==15{return}
+ let layers=ctx.memory(|m|m.layer_ids().collect::<Vec<_>>());
+ let mut mask=old;
+ ctx.graphics(|g|{
+ for layer in layers.into_iter().chain([LayerId::background()]){
+ if let Some(list)=g.get(layer){
+ for item in list.all_entries(){
+ if let Shape::Text(t)=&item.shape {mask|=scripts(&t.galley.job.text);}
+ }
+ }
+ }
+ });
+ if mask!=old{
+ ctx.data_mut(|d|d.insert_temp(id,mask));
+ style(ctx,light);
+ ctx.request_repaint();
+ }
+}
 pub fn style(ctx: &Context, light: bool) {
+    let mask=ctx.data(|d|d.get_temp::<u8>(Id::new("script-fonts")).unwrap_or_default());
     let mut f = FontDefinitions::default();
     let mut stack = f.families[&Family::Proportional].clone();
     for (name, path) in [
@@ -74,6 +110,7 @@ pub fn style(ctx: &Context, light: bool) {
         ("japanese", "YuGothR.ttc"),
         ("cjk", "msyh.ttc"),
     ] {
+        if script(name)!=0 && mask&script(name)==0 {continue}
         if let Ok(bytes) = fs::read(Path::new("C:/Windows/Fonts").join(path)) {
             f.font_data
                 .insert(name.into(), Arc::new(FontData::from_owned(bytes)));
@@ -118,6 +155,7 @@ pub fn style(ctx: &Context, light: bool) {
         ("indic", indic_paths),
         ("cjk", cjk_paths),
     ] {
+       if script(name)!=0 && mask&script(name)==0 {continue}
        if let Some(bytes)=paths.iter().find_map(|p|fs::read(p).ok()){
         f.font_data.insert(name.into(),Arc::new(FontData::from_owned(bytes)));
         if name=="body"{stack.insert(0,name.into())}else if name!="bold"{stack.push(name.into())}
@@ -698,7 +736,7 @@ pub(super) fn glass_card_tinted(
 ) {
     let dark = ui.visuals().dark_mode;
     let avail_w = ui.available_width();
-    let base = if dark {
+    let base = if ui.visuals().panel_fill==GRAPHITE {C::from_gray(55)}else if dark {
         C::from_rgb(16, 16, 18)
     } else {
         C::from_rgb(255, 255, 255)
@@ -1044,7 +1082,7 @@ impl App {
                     } else if is_light {
                         C::from_gray(248)
                     } else {
-                        C::from_gray(9)
+                        if self.db.gray{C::from_gray(36)}else{C::from_gray(9)}
                     })
                     .stroke(Stroke::new(
                         1.0_f32,
@@ -1174,48 +1212,52 @@ impl App {
                 }
             });
     }
-    fn ensure_art_tex(&mut self, key: &str) -> Option<(egui::TextureHandle, [C; 4])> {
+    fn ensure_art_tex(&mut self,key:&str)->Option<(egui::TextureHandle,[C;4])>{
+        self.load_cover(key,false)
+    }
+    fn load_cover(&mut self, source: &str, large:bool) -> Option<(egui::TextureHandle, [C; 4])> {
+        let hd;
+        let key=if large {hd=format!("hd:{source}");&hd}else{source};
         if let Some((tex, color)) = self.art.get(key) {
             self.art_used.insert(key.to_string(), self.frame_seq);
             return Some((tex.clone(), *color));
         }
         if !self.art_failed.contains(key)
-            && self.art_pending.len() < 14
+            && self.art_pending.len() < 2
             && self.art_pending.insert(key.to_string())
         {
-            let path = self.home.join("art").join(key);
+            let path = self.home.join("art").join(source);
+            let source=source.to_owned();
+            let side=if large{800}else{320};
             let ev = self.events.clone();
             let key = key.to_string();
             thread::spawn(move || {
-                let loaded = if key.starts_with("https://") {
-                    let fetch_url = if key.contains("googleusercontent.com") {
-                        if let Some((prefix, suffix)) = key.rsplit_once("=w") {
-                            if suffix.contains("-h") {
-                                format!("{prefix}=w1200-h1200")
-                            } else {
-                                key.clone()
-                            }
-                        } else {
-                            key.clone()
-                        }
-                    } else {
-                        key.clone()
-                    };
-                    reqwest::blocking::Client::builder()
+                let loaded = if source.starts_with("https://") {
+                    let fetch_url = source.rsplit_once("=w")
+                        .filter(|(_,suffix)|source.contains("googleusercontent.com")&&suffix.contains("-h"))
+                        .map_or(source.clone(),|(prefix,_)|format!("{prefix}=w{side}-h{side}"));
+                    static CLIENT:std::sync::OnceLock<Option<reqwest::blocking::Client>>=std::sync::OnceLock::new();
+                    CLIENT.get_or_init(||reqwest::blocking::Client::builder()
                         .https_only(true)
                         .timeout(Duration::from_secs(8))
                         .build()
-                        .ok()
+                        .ok()).as_ref()
                         .and_then(|c| c.get(&fetch_url).send().ok())
                         .filter(|r| r.status().is_success())
-                        .and_then(|r| r.bytes().ok())
-                        .filter(|b| b.len() <= 8_000_000)
-                        .and_then(|b| image::load_from_memory(&b).ok())
+                        .and_then(|r|{use std::io::Read;let mut bytes=Vec::new();r.take(8_000_001).read_to_end(&mut bytes).ok()?;(bytes.len()<=8_000_000).then_some(bytes)})
+                        .and_then(|b|{
+                            let mut reader=image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok()?;
+                            let mut limits=image::Limits::default();
+                            limits.max_alloc=Some(32*1024*1024);
+                            limits.max_image_width=Some(4096);
+                            limits.max_image_height=Some(4096);
+                            reader.limits(limits);
+                            reader.decode().ok()
+                        })
                         .map(crop_square_cover)
-                        .map(|img| img.thumbnail(1200, 1200))
-                } else {
+                        } else {
                     image::open(path).ok()
-                };
+                }.map(|img|if img.width().max(img.height())>side{img.thumbnail(side,side)}else{img});
                 if let Some(img) = loaded {
                     let palette = stage::palette(&img);
                     let pixels = img.into_rgba8();
@@ -1282,6 +1324,7 @@ impl App {
         trailing_chevron: bool,
     ) {
         let dark = ui.visuals().dark_mode;
+        if !ui.is_rect_visible(cz){return}
         let keys = self.card_art_keys(cache_key, seed_idx);
         let tex0 = keys.first().and_then(|k| self.ensure_art_tex(k));
         let tex1 = keys.get(1).and_then(|k| self.ensure_art_tex(k));
@@ -1418,8 +1461,8 @@ impl App {
         }
     }
     fn art(&mut self, ui: &Ui, r: Rect, t: &Track, radius: u8) -> C {
-        if let Some(key) = &t.cover
-            && let Some((tex, color)) = self.ensure_art_tex(&key.clone())
+        if ui.is_rect_visible(r) && let Some(key) = &t.cover
+            && let Some((tex, color)) = self.load_cover(key,r.width()*ui.ctx().pixels_per_point()>350.).or_else(||self.art.get(key).cloned())
         {
             let ratio = tex.size_vec2() / r.size();
             let uv = Rect::from_center_size(
@@ -1822,7 +1865,7 @@ impl App {
                 });
             }
         }
-        if let Some(hr) = self.yt.home_recs.clone() {
+        if let Some(hr) = &self.yt.home_recs {
             for shelf in &hr.shelves {
                 for item in &shelf.items {
                     if let innertube::YtEntry::Browse(b) = item
@@ -2303,7 +2346,7 @@ impl App {
                 }
                 Downloads => "Songs saved inside Sonus will appear here.",
                 History => "Played tracks will appear here.",
-                List(_) => "Use a song’s menu to add it to this playlist.",
+                List(_) => "Choose Add songs to search your library or find a song online.",
                 _ => "Add audio files or a music folder to get started.",
             });
             return;
@@ -3462,7 +3505,7 @@ for (m,label) in [(0u8,"10-Band"),(1,"Tone Grid"),(2,"5-Band Classic")] {
         }
         if show_sec(
             4,
-"appearance white glass liquid wallpaper light dark theme motion animated artwork canvas tray smtc desktop",
+"appearance gray grey graphite white glass liquid wallpaper light dark theme motion animated artwork canvas tray smtc desktop",
         ) {
 self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                 change |= setting_toggle(ui, &mut self.db.reduce, "Reduce motion", "");
@@ -3644,7 +3687,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
 if matches==0{ui.add_space(20.);ui.label("No matching settings. Try “audio”, “storage” or “appearance”.");}
         ui.add_space(15.);
         ui.hyperlink_to("Sonus on GitHub",integrations::PROJECT_URL);
-ui.label(RichText::new("Sonus 0.5.2   •   100% Rust   •   GPLv3   •   Inspired by BitChord (kushagrasinghx)").color(muted(ui)));
+ui.label(RichText::new(concat!("Sonus ",env!("CARGO_PKG_VERSION"),"   •   100% Rust   •   GPLv3   •   Inspired by BitChord (kushagrasinghx)")).color(muted(ui)));
             });
         });
         if change {
@@ -4210,6 +4253,7 @@ ui.label(RichText::new("Sonus 0.5.2   •   100% Rust   •   GPLv3   •   Insp
                 }
                 if let List(n) = &page {
                     self.list_actions(ui, n);
+                    if self.playlist_search(ui,n){return}
                 }
                 if page == Search {
                     self.jobs_view(ui);
@@ -4505,8 +4549,13 @@ ui.label(RichText::new("Sonus 0.5.2   •   100% Rust   •   GPLv3   •   Insp
                         .get(n)
                         .map(|v| v.iter().map(Into::into).collect())
                         .unwrap_or_default();
-                    if !yt_list.is_empty() || self.db.lists.get(n).is_none_or(|v| v.is_empty()) {
-                        if !yt_list.is_empty() {
+                    if yt_list.is_empty() && self.db.lists.get(n).is_none_or(|v|v.is_empty()) {
+                        ui.label("This playlist is empty. Choose Add songs to get started.");
+                        ui.add_space(12.);
+                        if ui.button("Delete playlist.").clicked(){self.delete_list=Some(n.clone());}
+                        return;
+                    }
+                    if !yt_list.is_empty() {
                             ui.horizontal_wrapped(|ui| {
                                 if pill(ui, "Play Playlist") {
                                     self.yt_play(yt_list.clone(), 0, false);
@@ -4519,7 +4568,6 @@ ui.label(RichText::new("Sonus 0.5.2   •   100% Rust   •   GPLv3   •   Insp
                                 }
                             });
                             ui.add_space(6.);
-                        }
                         section(ui, "YouTube Music");
                         self.online_tiles(ui, &yt_list, Some(n));
                         if self.db.lists.get(n).is_none_or(|v| v.is_empty()) {
@@ -5130,10 +5178,17 @@ impl App {
         }
     }
     pub fn render(&mut self, ctx: &Context) {
-        if ctx.style().visuals.dark_mode == self.db.light {
+        if ctx.style().visuals.dark_mode == self.db.light || (!self.db.gray && ctx.style().visuals.panel_fill==GRAPHITE) {
             theme(ctx, self.db.light);
         }
         ctx.style_mut(|s| {
+            if self.db.gray {
+                s.visuals.panel_fill=GRAPHITE;
+                s.visuals.window_fill=C::from_gray(55);
+                s.visuals.extreme_bg_color=C::from_gray(32);
+                s.visuals.widgets.inactive.bg_fill=C::from_gray(72);
+                s.visuals.widgets.hovered.bg_fill=C::from_gray(87);
+            }
             s.animation_time = if self.db.reduce { 0. } else { 0.21 };
             s.scroll_animation = egui::style::ScrollAnimation::new(
                 1250.,
@@ -5469,13 +5524,13 @@ impl App {
 }
 
 fn crop_square_cover(img: image::DynamicImage) -> image::DynamicImage {
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
+    use image::GenericImageView;
+    let (w, h) = img.dimensions();
     if w < 16 || h < 16 {
         return img;
     }
     let is_bar_pixel = |x: u32, y: u32| -> bool {
-        let p = rgba.get_pixel(x, y).0;
+        let p = img.get_pixel(x, y).0;
         p[0] <= 18 && p[1] <= 18 && p[2] <= 18
     };
     let row_is_bar = |y: u32| -> bool {
@@ -5515,12 +5570,23 @@ fn crop_square_cover(img: image::DynamicImage) -> image::DynamicImage {
     let side = cw.min(ch);
     let cx = left + (cw - side) / 2;
     let cy = top + (ch - side) / 2;
-    img.crop_imm(cx, cy, side, side)
+    if w==side&&h==side{img}else{img.crop_imm(cx, cy, side, side)}
 }
 
 #[cfg(test)]
 mod cover_crop_tests {
     use super::crop_square_cover;
+    #[test]
+    fn graphite_round_trip(){
+        let db=super::Library{gray:true,glass:false,..Default::default()};
+        let copy:super::Library=serde_json::from_slice(&serde_json::to_vec(&db).unwrap()).unwrap();
+        assert!(copy.gray&&!copy.light&&!copy.glass);
+    }
+    #[test]
+    fn fonts_follow_visible_scripts(){
+        assert_eq!(super::scripts("Sonus - Album 1"),0);
+        assert_eq!(super::scripts("\u{915}\u{ac00}\u{3042}\u{540d}"),15);
+    }
     #[test]
     fn strips_letterbox_bars_and_squares_cover() {
         let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(160, 120, |_, y| {

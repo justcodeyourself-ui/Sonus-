@@ -1,42 +1,9 @@
-# Sonus 0.5.0 | Windows x64 | 15 December 2026
+# Sonus 0.5.3 verification
 
-Sonus links directly to https://github.com/justcodeyourself-ui/Sonus- in Settings and Discord Rich Presence (`Sonus on GitHub`), with BitChord attribution retained, and splits platform audio, UI fonts, media controls, and poster rendering behind cross-platform Rust targets (`windows`, `linux`, `macos`).
+Windows x64 release tests passed 101 of 101, including the silent codec fixtures, search matching, stale result rejection, theme persistence and script selection. The setup verification extracted the bundled app and compared its bytes and tested temporary shortcut creation. A full installation was not performed.
 
-95 release tests passed on Windows x64 (`cargo test --release --offline --locked -- --include-ignored`). Linux and macOS targets rely on cross-platform crate backends (`cpal`, `tungstenite`, `ab_glyph`, `souvlaki`) verified by source/API inspection here; native compilation and runtime checks should be run directly on Linux and macOS hosts.
+The Windows QA run used silent audio. It covered playback, seeking, autoplay, queue handoff, page transitions, scroll, Graphite, local playlist additions and duplicate rejection. Screenshots and results are in the source archive under evidence. The 139 sampled frame intervals had a 6.96 ms median and 9.54 ms 95th percentile. This sample is not a general frame rate guarantee. The tray was unavailable in the test shell and reported an error on shutdown.
 
-The following silent playback and navigation evidence and included screenshots are from version 0.4.0. The latest automated test log is in evidence/tests.txt.
+The clean-profile Windows Home test at 12 seconds measured a total working set of 181,407,744 bytes compared with 298,127,360 bytes before changes. QueryWorkingSet reported 130,084,864 bytes of resident private pages. Private committed bytes were 187,777,024. The app does not impose a 150 MB process cap. The artwork cache limits retained texture pixels to 20 MiB. Fonts load by script and the app limits concurrent artwork requests. Usage varies with device drivers, resolution, scripts, library and playback.
 
-~~~text
-tray=false media=true viewport=[[0.0 0.0] - [1180.0 760.0]]
-tracks=1 playing=true position=0.40533334 duration=18 error=None
-paused=true seek=4
-resumed=true position=4.501333
-handoff cursor=1 playing=true position=0.30933332 plays=2
-crossfade cursor=1 playing=true overlap=true
-after fade cursor=1 playing=true overlap=false
-restored from hidden=true playing=true position=1.216
-timed words advancing=true
-pointer opened player=true origin=Some(Origin { instant: false, point: [64.0 738.4], screen: [[0.0 0.0] - [1260.0 790.4]], widget: Some((B5D8, [[24.0 725.4] - [125.1 771.4]])) })
-pointer returned to search=true
-old suggestions discarded=true
-denial retains queue=true play reopens access dialog=true stale lyrics ignored=true
-accounts opened from settings=true
-scroll 1607 [0.0, 0.0, 0.0]
-scroll 1612 [24.704752, 0.0, 0.0]
-scroll 1624 [114.53229, 0.0, 0.0]
-scroll 1664 [160.00003, 0.0, 0.0]
-scroll 1728 [1.7642975e-5, 0.0, 0.0]
-scroll 1807 [1.7642975e-5, 0.0, 0.0]
-scroll 1815 [1.7642975e-5, 47.05304, 0.0]
-switch frame 1834 autoplay=false dirty=true
-switch frame 1856 autoplay=true dirty=true
-scroll 1865 [1.7642975e-5, 89.12755, 0.0]
-scroll 1925 [0.0, 89.12755, 160.00003]
-autoplay advanced=true playing=true queue=[0, 1]
-sidebar instant=true
-qa-nav opened=true click=[36.4 463.8] origin=[36.4 463.8] error=0
-qa-tile opened=true click=[667.3 182.6] origin=[667.3 182.6] error=0
-tile back=true
-nav back=true
-139 intervals, median 6.94 ms, p95 8.77 ms, max 29.05 ms
-~~~
+Cargo check succeeded for x86_64-unknown-linux-gnu, aarch64-apple-darwin and x86_64-apple-darwin. Linking and runtime verification on those hosts remain pending. Live accounts, online search results, external streaming and Discord were not verified in this run.
