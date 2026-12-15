@@ -12,9 +12,9 @@
 <br/>
 
 [![100% Pure Rust](https://img.shields.io/badge/100%25%20Pure-Rust-d60017?style=for-the-badge&logo=rust&logoColor=white&labelColor=0d1117)](#why-rust)
-[![Version](https://img.shields.io/badge/version-0.5.0--preview-1f2328?style=for-the-badge&labelColor=0d1117)](VERIFICATION.md)
+[![Latest Release](https://img.shields.io/github/v/release/justcodeyourself-ui/Sonus-?include_prereleases&style=for-the-badge&label=release&labelColor=0d1117&color=d60017)](https://github.com/justcodeyourself-ui/Sonus-/releases)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-1f2328?style=for-the-badge&labelColor=0d1117)](#build)
-[![Repository](https://img.shields.io/badge/GitHub-justcodeyourself--ui%2FSonus---d60017?style=for-the-badge&labelColor=0d1117)](https://github.com/justcodeyourself-ui/Sonus-)
+[![Repository](https://img.shields.io/badge/GitHub-justcodeyourself--ui%2FSonus---1f2328?style=for-the-badge&labelColor=0d1117)](https://github.com/justcodeyourself-ui/Sonus-)
 [![License](https://img.shields.io/badge/license-GPLv3-0d1117?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
 <br/>

@@ -1,0 +1,175 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.5.0)'
+        required: true
+        default: 'v0.5.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Determine version tag
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+      - name: Test Sonus
+        run: cargo test --release --locked --bin Sonus -- --include-ignored
+      - name: Build Sonus.exe and Sonus-Setup.exe
+        shell: pwsh
+        run: |
+          cargo build --release --locked --bin Sonus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SONUS_RELEASE_EXE = (Resolve-Path ".\target\release\Sonus.exe").Path
+          cargo build --release --locked --features installer --bin Sonus-Setup
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $p = Start-Process ".\target\release\Sonus-Setup.exe" -ArgumentList "--verify" -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          New-Item -ItemType Directory -Force -Path ".\release-assets" | Out-Null
+          Copy-Item ".\target\release\Sonus.exe" ".\release-assets\Sonus-${{ steps.ver.outputs.tag }}-windows-x64.exe"
+          Copy-Item ".\target\release\Sonus-Setup.exe" ".\release-assets\Sonus-Setup-${{ steps.ver.outputs.tag }}-windows-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets/*
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio and display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libssl-dev pkg-config fonts-dejavu-core
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Determine version tag
+        id: ver
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Test Sonus
+        run: cargo test --release --locked --bin Sonus -- --include-ignored
+      - name: Build and package Linux binary
+        run: |
+          cargo build --release --locked --bin Sonus
+          mkdir -p release-assets stage-linux
+          cp target/release/Sonus stage-linux/Sonus
+          chmod +x stage-linux/Sonus
+          cp README.md LICENSE THIRD-PARTY.txt stage-linux/
+          tar -czf "release-assets/Sonus-${{ steps.ver.outputs.tag }}-linux-x64.tar.gz" -C stage-linux .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets/*
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Determine version tag
+        id: ver
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Test Sonus
+        run: cargo test --release --locked --bin Sonus -- --include-ignored
+      - name: Build and package macOS app bundle and archive
+        run: |
+          cargo build --release --locked --bin Sonus
+          mkdir -p release-assets stage-mac "Sonus.app/Contents/MacOS" "Sonus.app/Contents/Resources" AppIcon.iconset
+          cp target/release/Sonus "Sonus.app/Contents/MacOS/Sonus"
+          chmod +x "Sonus.app/Contents/MacOS/Sonus"
+          sips -z 128 128 assets/icon.png --out AppIcon.iconset/icon_128x128.png >/dev/null || true
+          sips -z 256 256 assets/icon.png --out AppIcon.iconset/icon_128x128@2x.png >/dev/null || true
+          sips -z 256 256 assets/icon.png --out AppIcon.iconset/icon_256x256.png >/dev/null || true
+          sips -z 512 512 assets/icon.png --out AppIcon.iconset/icon_256x256@2x.png >/dev/null || true
+          sips -z 512 512 assets/icon.png --out AppIcon.iconset/icon_512x512.png >/dev/null || true
+          iconutil -c icns AppIcon.iconset -o "Sonus.app/Contents/Resources/AppIcon.icns" || cp assets/icon.png "Sonus.app/Contents/Resources/icon.png"
+          VER_NUM="${{ steps.ver.outputs.tag }}"
+          VER_NUM="${VER_NUM#v}"
+          cat > "Sonus.app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Sonus</string>
+            <key>CFBundleDisplayName</key><string>Sonus</string>
+            <key>CFBundleIdentifier</key><string>com.sonus.native</string>
+            <key>CFBundleVersion</key><string>${VER_NUM}</string>
+            <key>CFBundleShortVersionString</key><string>${VER_NUM}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleExecutable</key><string>Sonus</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          ditto -c -k --sequesterRsrc --keepParent Sonus.app "release-assets/Sonus-${{ steps.ver.outputs.tag }}-macos-arm64.zip"
+          cp target/release/Sonus stage-mac/Sonus
+          chmod +x stage-mac/Sonus
+          cp README.md LICENSE THIRD-PARTY.txt stage-mac/
+          tar -czf "release-assets/Sonus-${{ steps.ver.outputs.tag }}-macos-arm64.tar.gz" -C stage-mac .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets/*
+
+  publish:
+    needs: [build-windows, build-linux, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}"
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat > ../release-notes.md <<'EOF'
+          # Sonus __TAG__
+
+          **100% Pure Rust** desktop music client for **Windows x64**, **Linux x64**, and **macOS** — built without Electron, Chromium, or WebView, inspired by [BitChord](https://github.com/kushagrasinghx/BitChord).
+
+          ## Downloads
+          - **Windows x64**: `Sonus-__TAG__-windows-x64.exe` (portable) or `Sonus-Setup-__TAG__-windows-x64.exe` (per-user installer)
+          - **macOS (Apple Silicon)**: `Sonus-__TAG__-macos-arm64.zip` (`Sonus.app` bundle) or `Sonus-__TAG__-macos-arm64.tar.gz`
+          - **Linux x64**: `Sonus-__TAG__-linux-x64.tar.gz` (requires ALSA/PipeWire/PulseAudio & D-Bus at runtime)
+          - **Verification**: `SHA256SUMS.txt`
+
+          ## Highlights in __TAG__
+          - **100% Rust Architecture**: Native Rust (`eframe`/`glow` OpenGL Liquid-Glass UI, `symphonia` + `rodio` decoding, custom 10-band SVF EQ & AutoMix DJ transition DSP, zero JS/Electron runtime).
+          - **High-Detail Audio & Voice Call Mixing**: Windows uses `WASAPI Shared (RAW)` (`AudioCategory_Media` + `AUDCLNT_STREAMOPTIONS_RAW`) to bypass OEM APO mud while keeping Discord/voice calls audible, plus Call-Aware **Bit-Perfect WASAPI Exclusive** mode and automatic headphone/speaker hot-swap. Linux & macOS route via `cpal` with preferred sample-rate selection and automatic default-output switch detection.
+          - **UI & Experience**: Obsidian & Crimson Liquid-Glass interface, Windows DWM wallpaper blur, real song/playlist **Blended Artwork Cards** on Search Browse Categories and Spotify Featured Public Playlists, word-synced live lyrics (LRCLIB + local LRC), Smart Up Next + Autoplay, Listen Together rooms, and Replay statistics + PNG/Markdown/JSON export.
+          - **Zero-Login Discord RPC & Links**: Direct GitHub integration in Settings and Discord Rich Presence (`Sonus on GitHub` -> https://github.com/justcodeyourself-ui/Sonus-).
+
+          ---
+          *Inspired by [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord) · Licensed under GPLv3.*
+          EOF
+          sed -i "s/__TAG__/${TAG}/g" ../release-notes.md
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --title "Sonus ${TAG}" --notes-file ../release-notes.md --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" * --title "Sonus ${TAG}" --notes-file ../release-notes.md --repo "${{ github.repository }}"
+          fi
