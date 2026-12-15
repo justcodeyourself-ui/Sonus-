@@ -580,7 +580,7 @@ fn resolve_hls_or_mp4(client: &Client, url: &str) -> Result<(String, Option<temp
     Ok((path_str, Some(tmp)))
 }
 
-#[cfg(windows)]mod foundation{ use super::*;
+#[cfg(windows)]mod foundation{
 pub(super) struct ComGuard;
 impl Drop for ComGuard {
     fn drop(&mut self) {

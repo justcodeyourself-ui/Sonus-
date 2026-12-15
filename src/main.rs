@@ -3769,7 +3769,7 @@ profile_path()?
     let db = Library::load(&home)?;
     let viewport = egui::ViewportBuilder::default()
         .with_decorations(cfg!(unix))
-        .with_transparent(cfg!(unix))
+        .with_transparent(false)
         .with_inner_size([1180., 760.])
         .with_min_inner_size([820., 550.])
         .with_icon(eframe::icon_data::from_png_bytes(ICON)?);

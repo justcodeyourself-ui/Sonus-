@@ -1,0 +1,49 @@
+name: Cross-Platform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows x64
+          - os: ubuntu-latest
+            name: Linux x64
+          - os: macos-latest
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux audio and display development packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libdbus-1-dev libssl-dev pkg-config fonts-dejavu-core
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run Sonus tests
+        run: cargo test --release --locked --bin Sonus -- --include-ignored
+
+      - name: Build Sonus release binary
+        run: cargo build --release --locked --bin Sonus
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonus-${{ runner.os }}
+          path: |
+            target/release/Sonus
+            target/release/Sonus.exe
+          if-no-files-found: ignore
