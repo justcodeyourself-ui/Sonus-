@@ -7,7 +7,7 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
@@ -662,10 +662,13 @@ impl OutputStream {
                                     align: &mut usize,
                                     poll_ticks: &mut u32,
                                     err_streak: &mut u32,
+                                    last_write: &mut Instant,
                                     target_exclusive: bool,
+                                    avoid_stalled: bool,
                                     note_override: Option<&str>,
                                     delay_ms: u64|
                  -> bool {
+                    let prev_id = active_id.clone();
                     if let Some(c) = opt_client.take() {
                         unsafe {
                             let _ = c.Stop();
@@ -675,25 +678,26 @@ impl OutputStream {
                     if delay_ms > 0 {
                         thread::sleep(Duration::from_millis(delay_ms));
                     }
-                    for attempt in 0..24 {
+                    for attempt in 0..50 {
                         if finish.load(Ordering::Acquire) {
                             return false;
                         }
                         if attempt > 0 {
-                            thread::sleep(Duration::from_millis(75));
+                            thread::sleep(Duration::from_millis(90));
                         }
+                        let try_excl = target_exclusive && attempt < 4;
                         let attempt_res = unsafe {
                             init_wasapi_endpoint(
                                 &enumerator,
                                 &name_owned,
                                 req,
-                                target_exclusive,
+                                try_excl,
                                 Some(mixer_rate),
                                 true,
                             )
                         }
                         .or_else(|e| {
-                            if target_exclusive && call_aware_bit_perfect {
+                            if try_excl {
                                 unsafe {
                                     init_wasapi_endpoint(
                                         &enumerator,
@@ -709,6 +713,11 @@ impl OutputStream {
                             }
                         });
                         if let Ok((nc, nr, ne, mut ni, nid)) = attempt_res {
+                            if avoid_stalled && attempt < 6 && !prev_id.is_empty() && nid == prev_id {
+                                drop(nr);
+                                drop(nc);
+                                continue;
+                            }
                             if ni.fallback_note.is_none()
                                 && let Some(msg) = note_override
                             {
@@ -727,6 +736,7 @@ impl OutputStream {
                             gen_cnt.fetch_add(1, Ordering::Release);
                             *poll_ticks = 0;
                             *err_streak = 0;
+                            *last_write = Instant::now();
                             return true;
                         }
                     }
@@ -749,10 +759,11 @@ impl OutputStream {
                     let mut poll_ticks: u32 = 0;
                     let mut err_streak: u32 = 0;
                     let mut idle_clear_polls: u32 = 0;
+                    let mut last_write = Instant::now();
 
                     while !finish.load(Ordering::Acquire) {
                         poll_ticks = poll_ticks.saturating_add(1);
-                        if poll_ticks >= 80 {
+                        if poll_ticks >= 60 {
                             poll_ticks = 0;
                             if name_owned.is_empty()
                                 && let Some(next_id) = default_endpoint_id(&enumerator)
@@ -772,7 +783,9 @@ impl OutputStream {
                                     &mut align,
                                     &mut poll_ticks,
                                     &mut err_streak,
+                                    &mut last_write,
                                     current_exclusive,
+                                    false,
                                     None,
                                     0,
                                 ) {
@@ -794,6 +807,8 @@ impl OutputStream {
                                         &mut align,
                                         &mut poll_ticks,
                                         &mut err_streak,
+                                        &mut last_write,
+                                        false,
                                         false,
                                         Some("Switched to Shared RAW for active voice call"),
                                         0,
@@ -818,7 +833,9 @@ impl OutputStream {
                                                 &mut align,
                                                 &mut poll_ticks,
                                                 &mut err_streak,
+                                                &mut last_write,
                                                 true,
+                                                false,
                                                 None,
                                                 0,
                                             ) {
@@ -845,6 +862,28 @@ impl OutputStream {
                         let avail = match c.GetCurrentPadding() {
                             Ok(p) if current_exclusive => {
                                 if p > buffer_frames / 2 {
+                                    if last_write.elapsed() >= Duration::from_millis(260) {
+                                        if rebind_state(
+                                            &mut opt_client,
+                                            &mut opt_render,
+                                            &mut enc,
+                                            &mut active_id,
+                                            &mut buffer_frames,
+                                            &mut align,
+                                            &mut poll_ticks,
+                                            &mut err_streak,
+                                            &mut last_write,
+                                            current_exclusive,
+                                            true,
+                                            None,
+                                            55,
+                                        ) {
+                                            current_exclusive =
+                                                shared_info.read().unwrap().exclusive;
+                                            continue;
+                                        }
+                                        break;
+                                    }
                                     thread::sleep(Duration::from_millis(3));
                                     continue;
                                 }
@@ -861,9 +900,11 @@ impl OutputStream {
                                     &mut align,
                                     &mut poll_ticks,
                                     &mut err_streak,
+                                    &mut last_write,
                                     current_exclusive,
+                                    true,
                                     None,
-                                    45,
+                                    55,
                                 ) {
                                     current_exclusive =
                                         shared_info.read().unwrap().exclusive;
@@ -873,6 +914,27 @@ impl OutputStream {
                             }
                         };
                         if avail < 64 {
+                            if last_write.elapsed() >= Duration::from_millis(260) {
+                                if rebind_state(
+                                    &mut opt_client,
+                                    &mut opt_render,
+                                    &mut enc,
+                                    &mut active_id,
+                                    &mut buffer_frames,
+                                    &mut align,
+                                    &mut poll_ticks,
+                                    &mut err_streak,
+                                    &mut last_write,
+                                    current_exclusive,
+                                    true,
+                                    None,
+                                    55,
+                                ) {
+                                    current_exclusive = shared_info.read().unwrap().exclusive;
+                                    continue;
+                                }
+                                break;
+                            }
                             thread::sleep(Duration::from_millis(3));
                             continue;
                         }
@@ -893,9 +955,11 @@ impl OutputStream {
                                         &mut align,
                                         &mut poll_ticks,
                                         &mut err_streak,
+                                        &mut last_write,
                                         current_exclusive,
+                                        true,
                                         None,
-                                        45,
+                                        55,
                                     ) {
                                         current_exclusive =
                                             shared_info.read().unwrap().exclusive;
@@ -938,15 +1002,18 @@ impl OutputStream {
                                 &mut align,
                                 &mut poll_ticks,
                                 &mut err_streak,
+                                &mut last_write,
                                 current_exclusive,
+                                true,
                                 None,
-                                45,
+                                55,
                             ) {
                                 current_exclusive = shared_info.read().unwrap().exclusive;
                                 continue;
                             }
                             break;
                         }
+                        last_write = Instant::now();
                     }
                     if let Some(c) = opt_client.take() {
                         let _ = c.Stop();
@@ -1401,5 +1468,30 @@ mod tests {
             },
             true
         ));
+    }
+
+    #[test]
+    fn stereo_resampler_passthrough_and_rate_handoff() {
+        let mut r = StereoResampler::new(48_000, 48_000);
+        let mut idx = 0usize;
+        let f = r.next_frame(|| {
+            idx += 1;
+            [0.25, -0.25]
+        });
+        assert_eq!(f, [0.25, -0.25]);
+        assert_eq!(idx, 1);
+
+        r.set_rates(44_100, 48_000);
+        let mut pulled = 0usize;
+        for _ in 0..48 {
+            let s = r.next_frame(|| {
+                pulled += 1;
+                [0.5, -0.5]
+            });
+            assert!((s[0] - 0.5).abs() < 1e-4);
+            assert!((s[1] + 0.5).abs() < 1e-4);
+        }
+        // Initial ring priming consumes 4 frames plus ~44.1 advance frames over 48 outputs at 44.1/48 kHz.
+        assert!(pulled >= 44 && pulled <= 50);
     }
 }

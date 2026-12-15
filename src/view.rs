@@ -3644,7 +3644,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
 if matches==0{ui.add_space(20.);ui.label("No matching settings. Try “audio”, “storage” or “appearance”.");}
         ui.add_space(15.);
         ui.hyperlink_to("Sonus on GitHub",integrations::PROJECT_URL);
-ui.label(RichText::new("Sonus 0.5.1   •   100% Rust   •   GPLv3   •   Inspired by BitChord (kushagrasinghx)").color(muted(ui)));
+ui.label(RichText::new("Sonus 0.5.2   •   100% Rust   •   GPLv3   •   Inspired by BitChord (kushagrasinghx)").color(muted(ui)));
             });
         });
         if change {

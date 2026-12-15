@@ -3437,6 +3437,7 @@ impl App {
                     self.resume_pending = Some(pos);
                 }
             } else if !self.devices.is_empty() && !self.loading {
+                self.engine.stop();
                 if self.remote.is_none() && !self.db.queue.is_empty() {
                     self.request(self.db.cursor, 0.);
                     self.resume_pending = Some(pos);
