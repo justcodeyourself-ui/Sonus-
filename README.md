@@ -7,27 +7,38 @@
 
 # Sonus
 
-### Native Cross-Platform Liquid-Glass Music Client (Windows · Linux · macOS)
+### 100% Pure Rust Liquid-Glass Music Client — Zero Electron, Zero WebView (Windows · Linux · macOS)
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-0.5.0--preview-d60017?style=for-the-badge&labelColor=0d1117)](VERIFICATION.md)
+[![100% Pure Rust](https://img.shields.io/badge/100%25%20Pure-Rust-d60017?style=for-the-badge&logo=rust&logoColor=white&labelColor=0d1117)](#why-rust)
+[![Version](https://img.shields.io/badge/version-0.5.0--preview-1f2328?style=for-the-badge&labelColor=0d1117)](VERIFICATION.md)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-1f2328?style=for-the-badge&labelColor=0d1117)](#build)
 [![Repository](https://img.shields.io/badge/GitHub-justcodeyourself--ui%2FSonus---d60017?style=for-the-badge&labelColor=0d1117)](https://github.com/justcodeyourself-ui/Sonus-)
 [![License](https://img.shields.io/badge/license-GPLv3-0d1117?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
 <br/>
 
-[**Features**](#features) · [**Inspiration & Credits**](#inspiration) · [**Start Listening**](#start) · [**Controls**](#controls) · [**Build from Source**](#build) · [**Disclaimer & License**](#disclaimer)
+[**Why 100% Rust**](#why-rust) · [**Features**](#features) · [**Inspiration & Credits**](#inspiration) · [**Start Listening**](#start) · [**Controls**](#controls) · [**Build from Source**](#build) · [**Disclaimer & License**](#disclaimer)
 
 </div>
 
 <br/>
 
 > [!IMPORTANT]
-> **Inspired by [BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh and contributors.
-> Sonus is a standalone native Rust desktop music client targeting Windows, Linux, and macOS (`https://github.com/justcodeyourself-ui/Sonus-`).
+> **100% Written in Rust · Inspired by [BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh and contributors.
+> Sonus is built completely from scratch in native **Rust** for Windows, Linux, and macOS (`https://github.com/justcodeyourself-ui/Sonus-`) — no Electron, no embedded browser, no WebView, and no JS/JVM runtime.
 > Sonus is not affiliated with, endorsed by, or connected to Google, YouTube, Spotify, or Discord in any way.
+
+---
+
+## <a id="why-rust"></a>Why 100% Rust?
+
+Every layer of **Sonus** — the GPU-rendered Liquid-Glass UI, audio decoding, DSP equalizer & AutoMix engine, networking, OS media controls, and Windows installer — is authored natively in **Rust (Edition 2024)**:
+
+- **Zero Electron · Zero WebView · Zero Browser Overhead** — No bundled Chromium, Node.js, or HTML/JS wrapper. Everything compiles into a single fast, standalone native executable (`Sonus.exe` on Windows, `Sonus` on Linux & macOS).
+- **Real-Time Native Audio DSP in Rust** — Decodes FLAC, ALAC, AAC, M4A, MP3, Vorbis, WAV, and AIFF in pure Rust (`symphonia` + `rodio`), feeds custom zero-allocation DSP filters (10-band SVF parametric EQ, soft limiter, AutoMix tempo/filter crossfading, loudness normalization), and speaks straight to **WASAPI** (`RAW` Shared & Call-Aware Bit-Perfect Exclusive) on Windows, **ALSA/PulseAudio/PipeWire** on Linux, and **CoreAudio** on macOS.
+- **Hardware-Accelerated GPU UI** — Custom Obsidian & Crimson Liquid-Glass interface rendered natively at display refresh rate with `eframe` + `glow` (OpenGL), Windows DWM desktop wallpaper integration, and memory-safe Rust concurrency across audio, artwork decoding, and search threads.
 
 ---
 
