@@ -44,6 +44,8 @@ Every layer of **Sonus** — the GPU-rendered Liquid-Glass UI, audio decoding, D
 
 <div align="center">
 
+<img src="assets/Banner.png" alt="Sonus Desktop Showcase — Search, Now Playing & Lyrics, and Home Mixes" width="100%" />
+
 <h1><a id="features"></a>Features</h1>
 
 <table>

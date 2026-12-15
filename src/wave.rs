@@ -364,6 +364,71 @@ fn parse_waveformat(ptr: *const WAVEFORMATEX) -> Option<SampleEncoding> {
     }
 }
 
+fn cubic_hermite(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    let a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3;
+    let a1 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let a2 = -0.5 * y0 + 0.5 * y2;
+    let a3 = y1;
+    a0 * t3 + a1 * t2 + a2 * t + a3
+}
+
+struct StereoResampler {
+    src_rate: u32,
+    dst_rate: u32,
+    phase: f64,
+    ring: [[f32; 2]; 4],
+    primed: bool,
+}
+
+impl StereoResampler {
+    fn new(src_rate: u32, dst_rate: u32) -> Self {
+        Self {
+            src_rate,
+            dst_rate,
+            phase: 0.0,
+            ring: [[0.0; 2]; 4],
+            primed: false,
+        }
+    }
+    fn set_rates(&mut self, src_rate: u32, dst_rate: u32) {
+        if self.src_rate != src_rate || self.dst_rate != dst_rate {
+            self.src_rate = src_rate;
+            self.dst_rate = dst_rate;
+            self.phase = 0.0;
+            self.primed = false;
+        }
+    }
+    fn next_frame<F: FnMut() -> [f32; 2]>(&mut self, mut pull: F) -> [f32; 2] {
+        if self.src_rate == self.dst_rate || self.src_rate == 0 || self.dst_rate == 0 {
+            return pull();
+        }
+        if !self.primed {
+            for slot in &mut self.ring {
+                *slot = pull();
+            }
+            self.phase = 0.0;
+            self.primed = true;
+        }
+        let step = f64::from(self.src_rate) / f64::from(self.dst_rate);
+        let t = self.phase as f32;
+        let out = [
+            cubic_hermite(self.ring[0][0], self.ring[1][0], self.ring[2][0], self.ring[3][0], t),
+            cubic_hermite(self.ring[0][1], self.ring[1][1], self.ring[2][1], self.ring[3][1], t),
+        ];
+        self.phase += step;
+        while self.phase >= 1.0 {
+            self.phase -= 1.0;
+            self.ring[0] = self.ring[1];
+            self.ring[1] = self.ring[2];
+            self.ring[2] = self.ring[3];
+            self.ring[3] = pull();
+        }
+        out
+    }
+}
+
 pub struct OutputStream {
     balance: Arc<AtomicU32>,
     skip: Arc<AtomicBool>,
@@ -584,6 +649,7 @@ impl OutputStream {
                 };
                 let mixer_rate = enc.rate_hz;
                 let (mixer, mut stream) = mixer(2, mixer_rate);
+                let mut resampler = StereoResampler::new(mixer_rate, enc.rate_hz);
                 *shared_info.write().unwrap() = initial_info;
                 if tx.send(Ok(mixer)).is_err() {
                     return;
@@ -842,12 +908,13 @@ impl OutputStream {
                             }
                         };
                         poll_ticks = poll_ticks.saturating_add(3);
+                        resampler.set_rates(mixer_rate, enc.rate_hz);
                         let gain = stereo(f32::from_bits(bal.load(Ordering::Relaxed)));
                         let skipping = sk.load(Ordering::Relaxed);
                         let mut budget = (enc.rate_hz as usize / 2).max(960);
                         let out = std::slice::from_raw_parts_mut(ptr, avail as usize * align);
                         for dst in out.chunks_exact_mut(align) {
-                            let frame = loop {
+                            let frame = resampler.next_frame(|| loop {
                                 let l = stream.next();
                                 let r = stream.next();
                                 let samples = [l.unwrap_or_default(), r.unwrap_or_default()];
@@ -858,7 +925,7 @@ impl OutputStream {
                                     continue;
                                 }
                                 break [samples[0] * gain[0], samples[1] * gain[1]];
-                            };
+                            });
                             encode_stereo_frame(enc, frame, dst);
                         }
                         if r.ReleaseBuffer(avail, 0).is_err() {
@@ -1067,12 +1134,6 @@ unsafe fn init_wasapi_endpoint(
     let mix_ptr = unsafe { client.GetMixFormat()? };
     let mix_enc = parse_waveformat(mix_ptr);
     let mix_rate = mix_enc.map_or(48_000, |e| e.rate_hz);
-    let preferred_shared_rate = if req.preferred_rate_hz >= 8_000 {
-        req.preferred_rate_hz
-    } else {
-        mix_rate
-    };
-    let target_rate = fixed_rate_hz.unwrap_or(preferred_shared_rate);
 
     if !exclusive {
         // Request RAW Shared stream properties (AudioCategory_Media + AUDCLNT_STREAMOPTIONS_RAW)
@@ -1092,23 +1153,25 @@ unsafe fn init_wasapi_endpoint(
         }
         let mut chosen = mix_enc.unwrap_or(SampleEncoding {
             channels: 2,
-            rate_hz: target_rate,
+            rate_hz: mix_rate,
             valid_bits: 32,
             container_bits: 32,
             is_float: true,
         });
-        let direct_compatible = chosen.rate_hz == target_rate
-            && matches!(
-                (chosen.channels, chosen.is_float, chosen.valid_bits, chosen.container_bits),
-                (2, true, _, 32) | (2, false, 16, 16) | (2, false, 24, 32) | (2, false, 32, 32)
-            );
+        // Keep Shared mode directly on the endpoint mix format (flags = 0) when stereo-compatible
+        // so Windows skips its low-quality SRC_DEFAULT_QUALITY resampler while StereoResampler
+        // handles any Exclusive <-> Shared sample-rate handoff in 32-bit float Catmull-Rom.
+        let direct_compatible = matches!(
+            (chosen.channels, chosen.is_float, chosen.valid_bits, chosen.container_bits),
+            (2, true, _, 32) | (2, false, 16, 16) | (2, false, 24, 32) | (2, false, 32, 32)
+        );
         let init_shared = |c: &IAudioClient, enc_out: &mut SampleEncoding| {
             if direct_compatible {
                 unsafe { c.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 400_000, 0, mix_ptr, None) }
             } else {
                 *enc_out = SampleEncoding {
                     channels: 2,
-                    rate_hz: target_rate,
+                    rate_hz: mix_rate,
                     valid_bits: 32,
                     container_bits: 32,
                     is_float: true,
@@ -1136,6 +1199,12 @@ unsafe fn init_wasapi_endpoint(
         }
         unsafe { CoTaskMemFree(Some(mix_ptr.cast())) };
         init_res?;
+        // Opt out of Windows automatic voice-call ducking so music retains full clarity during calls.
+        if let Ok(sc) = unsafe { client.GetService::<IAudioSessionControl>() }
+            && let Ok(sc2) = sc.cast::<IAudioSessionControl2>()
+        {
+            let _ = unsafe { sc2.SetDuckingPreference(true) };
+        }
         let render: IAudioRenderClient = unsafe { client.GetService()? };
         let info = OutputInfo {
             backend: if raw_active {

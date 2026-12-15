@@ -130,6 +130,7 @@ enum Event {
     ),
     CanvasLoaded(u64, String, Result<Option<canvas::AnimatedCanvas>, String>),
     CardCovers(Vec<(String, Vec<String>)>),
+    UpdateChecked(Result<integrations::ReleaseInfo, String>),
     Wallpaper(u32, u32, Vec<u8>),
     Party(party::PartyEvent),
     DriveAuth(Result<(Session, drive::DriveProfile), String>),
@@ -395,6 +396,11 @@ struct App {
     last_device_retry: Instant,
     card_covers: HashMap<String, Vec<String>>,
     card_covers_requested: std::collections::HashSet<String>,
+    update_checking: bool,
+    update_notify_manual: bool,
+    update_info: Option<integrations::ReleaseInfo>,
+    update_error: Option<String>,
+    update_banner_dismissed: bool,
     wallpaper: Option<egui::TextureHandle>,
     wallpaper_size: [f32; 2],
 }
@@ -637,10 +643,18 @@ impl App {
         if db.discord_rpc_enabled && !skip_rpc {
             sharing.start_rpc(events.clone());
         }
-#[cfg(windows)]
         if !skip_rpc {
-            #[cfg(feature="qa")]if !qa_flag(){spawn_wallpaper_load(events.clone());}
-#[cfg(not(feature="qa"))]spawn_wallpaper_load(events.clone());
+            #[cfg(windows)]
+            {
+                #[cfg(feature="qa")]if !qa_flag(){spawn_wallpaper_load(events.clone());}
+                #[cfg(not(feature="qa"))]spawn_wallpaper_load(events.clone());
+            }
+            let ev_up = events.clone();
+            thread::spawn(move || {
+                ev_up.send(Event::UpdateChecked(
+                    integrations::check_latest_release().map_err(|e| e.to_string()),
+                ));
+            });
         }
         Self {
             ui_state: Default::default(),
@@ -737,6 +751,11 @@ impl App {
             last_device_retry: Instant::now(),
             card_covers: Default::default(),
             card_covers_requested: Default::default(),
+            update_checking: !skip_rpc,
+            update_notify_manual: false,
+            update_info: None,
+            update_error: None,
+            update_banner_dismissed: false,
             wallpaper: None,
             wallpaper_size: [1.0, 1.0],
         }
@@ -1771,6 +1790,20 @@ impl App {
                 Err(e) => ev.send(Event::Failed(n, e.to_string())),
             }
             ev.send(Event::Transferred(progress));
+        });
+    }
+    fn check_updates(&mut self, manual: bool) {
+        if self.update_checking {
+            return;
+        }
+        self.update_checking = true;
+        self.update_notify_manual = manual;
+        self.update_error = None;
+        let ev = self.events.clone();
+        thread::spawn(move || {
+            ev.send(Event::UpdateChecked(
+                integrations::check_latest_release().map_err(|e| e.to_string()),
+            ));
         });
     }
     fn request_card_covers(&mut self, specs: &[(&str, &str, bool)]) {
@@ -3093,6 +3126,34 @@ impl App {
             Event::CardCovers(pairs) => {
                 for (k, urls) in pairs {
                     self.card_covers.insert(k, urls);
+                }
+            }
+            Event::UpdateChecked(res) => {
+                self.update_checking = false;
+                let manual = self.update_notify_manual;
+                self.update_notify_manual = false;
+                match res {
+                    Ok(info) => {
+                        if info.is_newer {
+                            self.notify(format!(
+                                "Update available: Sonus {} — open Settings to download on GitHub",
+                                info.version
+                            ));
+                        } else if manual {
+                            self.notify(format!(
+                                "You are running the latest version (Sonus v{})",
+                                integrations::APP_VERSION
+                            ));
+                        }
+                        self.update_error = None;
+                        self.update_info = Some(info);
+                    }
+                    Err(e) => {
+                        if manual {
+                            self.notify(format!("Update check failed • {e}"));
+                        }
+                        self.update_error = Some(e);
+                    }
                 }
             }
             _ => {}

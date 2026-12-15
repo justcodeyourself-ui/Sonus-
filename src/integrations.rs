@@ -19,11 +19,98 @@ use url::Url;
 
 pub const DEFAULT_DISCORD_APP_ID: &str = "1582281872787116188";
 pub const PROJECT_URL: &str = "https://github.com/justcodeyourself-ui/Sonus-";
+pub const RELEASES_URL: &str = "https://github.com/justcodeyourself-ui/Sonus-/releases";
+pub const LATEST_RELEASE_API_URL: &str =
+    "https://api.github.com/repos/justcodeyourself-ui/Sonus-/releases/latest";
+pub const RELEASES_API_URL: &str =
+    "https://api.github.com/repos/justcodeyourself-ui/Sonus-/releases?per_page=1";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_BUTTON_1: &str = "Listen on YouTube Music";
 pub const DEFAULT_BUTTON_2: &str = "Sonus on GitHub";
 pub const DEFAULT_LASTFM_ENDPOINT: &str = "https://ws.audioscrobbler.com/2.0/";
 pub const LIBREFM_API_ENDPOINT: &str = "https://libre.fm/2.0/";
 const USER_AGENT: &str = "Sonus (https://github.com/justcodeyourself-ui/Sonus-)";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    pub version: String,
+    pub title: String,
+    pub url: String,
+    pub notes: String,
+    pub is_newer: bool,
+}
+
+pub fn parse_semver(raw: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+']).next()?.trim();
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+pub fn is_newer_version(remote: &str, current: &str) -> bool {
+    match (parse_semver(remote), parse_semver(current)) {
+        (Some(r), Some(c)) => r > c,
+        _ => false,
+    }
+}
+
+pub fn valid_release_url(url: &str) -> bool {
+    url == PROJECT_URL || url.starts_with(RELEASES_URL)
+}
+
+pub fn check_latest_release() -> Result<ReleaseInfo> {
+    let client = reqwest::blocking::Client::builder()
+        .https_only(true)
+        .timeout(Duration::from_secs(8))
+        .user_agent(USER_AGENT)
+        .build()?;
+    let mut resp = client.get(LATEST_RELEASE_API_URL).send()?;
+    if resp.status().as_u16() == 404 {
+        resp = client.get(RELEASES_API_URL).send()?;
+        let arr: Value = resp.error_for_status()?.json()?;
+        let first = arr
+            .as_array()
+            .and_then(|a| a.first())
+            .cloned()
+            .context("No GitHub releases published yet")?;
+        return release_from_value(&first);
+    }
+    let val: Value = resp.error_for_status()?.json()?;
+    release_from_value(&val)
+}
+
+fn release_from_value(v: &Value) -> Result<ReleaseInfo> {
+    let tag = v["tag_name"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    ensure!(!tag.is_empty(), "Release tag missing in GitHub response");
+    let raw_url = v["html_url"].as_str().unwrap_or(RELEASES_URL).trim();
+    let url = if valid_release_url(raw_url) {
+        raw_url.to_string()
+    } else {
+        RELEASES_URL.to_string()
+    };
+    let title = v["name"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&tag)
+        .trim()
+        .to_string();
+    let notes = v["body"].as_str().unwrap_or_default().trim().to_string();
+    let is_newer = is_newer_version(&tag, APP_VERSION);
+    Ok(ReleaseInfo {
+        version: tag,
+        title,
+        url,
+        notes,
+        is_newer,
+    })
+}
 
 pub enum IntegrationEvent {
     Discord(u64, String),
@@ -1765,5 +1852,19 @@ mod tests {
         );
         let cleared = discord_gateway_presence_json(None, "online", DEFAULT_DISCORD_APP_ID);
         assert_eq!(cleared["d"]["activities"], json!([]));
+    }
+
+    #[test]
+    fn semver_comparison_and_release_url_validation() {
+        assert_eq!(parse_semver("v0.5.0"), Some((0, 5, 0)));
+        assert_eq!(parse_semver("0.5.1-preview"), Some((0, 5, 1)));
+        assert!(is_newer_version("v0.5.1", "0.5.0"));
+        assert!(is_newer_version("1.0.0", "0.5.0"));
+        assert!(!is_newer_version("v0.5.0", "0.5.0"));
+        assert!(!is_newer_version("v0.4.9", "0.5.0"));
+        assert!(valid_release_url(
+            "https://github.com/justcodeyourself-ui/Sonus-/releases/tag/v0.5.0"
+        ));
+        assert!(!valid_release_url("https://example.com/malicious.exe"));
     }
 }

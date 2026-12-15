@@ -1622,6 +1622,31 @@ impl App {
     }
     fn home_page(&mut self, ui: &mut Ui) {
         self.ensure_home_recommendations();
+        if let Some(info) = self.update_info.clone()
+            && info.is_newer
+            && !self.update_banner_dismissed
+        {
+            glass_card(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("Sonus {} is available on GitHub", info.version))
+                            .font(bold(14.))
+                            .color(accent(ui)),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Dismiss").clicked() {
+                            self.update_banner_dismissed = true;
+                        }
+                        if pill(ui, "Update on GitHub")
+                            && let Err(e) = accounts::open(&info.url)
+                        {
+                            self.notify(e.to_string());
+                        }
+                    });
+                });
+            });
+            ui.add_space(8.);
+        }
         let all_ids = self.db.all();
         let picks = self.picks();
         let avail_w = ui.available_width();
@@ -2619,7 +2644,7 @@ if accounts.clicked(){self.go(Account)}
  if self.settings_query.trim().is_empty(){
  ui.horizontal_wrapped(|ui|{
      ui.spacing_mut().item_spacing=vec2(5.,5.);
-     for(tab,label) in [(4u8,"Appearance"),(1,"Output"),(2,"Playback"),(6,"Equalizer"),(3,"Content"),(5,"Language"),(7,"Storage"),(8,"Shortcuts"),(0,"All")]{
+     for(tab,label) in [(4u8,"Appearance"),(1,"Output"),(2,"Playback"),(6,"Equalizer"),(3,"Content"),(5,"Language"),(7,"Storage"),(8,"Shortcuts"),(10,"Updates"),(0,"All")]{
         if gloss_chip(ui,self.settings_tab==tab,label){self.settings_tab=tab;}
      }
  });
@@ -3542,6 +3567,67 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                     }
                 });
             });
+} if show_sec(10,"updates version github release check new version"){
+            section(ui, "Version & Updates");
+            glass_card(ui, |ui| {
+                let current_ver = integrations::APP_VERSION;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("Sonus v{current_ver}  •  100% Pure Rust"))
+                            .font(bold(14.))
+                            .color(fg(ui)),
+                    );
+                    if self.update_checking {
+                        ui.label(RichText::new("Checking GitHub releases…").color(muted(ui)));
+                    } else if let Some(info) = &self.update_info {
+                        if info.is_newer {
+                            ui.label(
+                                RichText::new(format!("New version available: {}", info.version))
+                                    .font(bold(13.))
+                                    .color(accent(ui)),
+                            );
+                        } else {
+                            ui.label(
+                                RichText::new(format!("Up to date (latest: {})", info.version))
+                                    .color(muted(ui)),
+                            );
+                        }
+                    } else if let Some(err) = &self.update_error {
+                        ui.label(
+                            RichText::new(format!("Update check unavailable: {err}"))
+                                .size(12.5)
+                                .color(muted(ui)),
+                        );
+                    }
+                });
+                ui.add_space(6.);
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(!self.update_checking, Button::new("Check for updates"))
+                        .clicked()
+                    {
+                        self.check_updates(true);
+                    }
+                    let target_url = self
+                        .update_info
+                        .as_ref()
+                        .map_or(integrations::RELEASES_URL, |i| i.url.as_str())
+                        .to_string();
+                    let label = if self.update_info.as_ref().is_some_and(|i| i.is_newer) {
+                        "Update on GitHub"
+                    } else {
+                        "Open Releases on GitHub"
+                    };
+                    if (self.update_info.as_ref().is_some_and(|i| i.is_newer) && pill(ui, label))
+                        || (!self.update_info.as_ref().is_some_and(|i| i.is_newer)
+                            && ui.button(label).clicked())
+                    {
+                        if let Err(e) = accounts::open(&target_url) {
+                            self.notify(e.to_string());
+                        }
+                    }
+                });
+            });
 } if show_sec(8,"keyboard shortcuts hotkeys controls keys"){
             section(ui, l.shortcuts);
             glass_card(ui, |ui| {
@@ -3558,7 +3644,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
 if matches==0{ui.add_space(20.);ui.label("No matching settings. Try “audio”, “storage” or “appearance”.");}
         ui.add_space(15.);
         ui.hyperlink_to("Sonus on GitHub",integrations::PROJECT_URL);
-ui.label(RichText::new("Sonus 0.5.0 preview   •   GPLv3   •   Based on BitChord by kushagrasinghx and contributors").color(muted(ui)));
+ui.label(RichText::new("Sonus 0.5.1   •   100% Rust   •   GPLv3   •   Inspired by BitChord (kushagrasinghx)").color(muted(ui)));
             });
         });
         if change {

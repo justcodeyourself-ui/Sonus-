@@ -77,7 +77,9 @@ fn valid(id: &str) -> bool {
 pub fn open(link: &str) -> Result<()> {
     let u = Url::parse(link)?;
     ensure!(
-        link==crate::integrations::PROJECT_URL || u.scheme() == "https"
+        link == crate::integrations::PROJECT_URL
+            || crate::integrations::valid_release_url(link)
+            || u.scheme() == "https"
             && matches!(
                 u.host_str(),
                 Some(
