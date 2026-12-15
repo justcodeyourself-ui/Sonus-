@@ -339,7 +339,7 @@ impl App {
                 );
             }
             ui.add_space(4.);
-            if !self.sharing.discord_username.is_empty() {
+            #[cfg(windows)]if !self.sharing.discord_username.is_empty() {
                 ui.horizontal(|ui| {
                     if !self.sharing.discord_avatar_url.is_empty() {
                         let av_track = Track {
@@ -695,7 +695,7 @@ impl App {
     }
 
     pub(super) fn yt_cookie_card(&mut self, ui: &mut Ui) {
-        ui.collapsing(title("Animated Canvas & Spotify Web Auth", 16.), |ui| {
+        #[cfg(windows)]ui.collapsing(title("Animated Canvas & Spotify Web Auth", 16.), |ui| {
             ui.label("Motion covers load from Apple Music, Tidal, Community Canvas, or Spotify Canvas (requires optional sp_dc cookie held in memory only).");
             let mut changed = false;
             changed |= ui
@@ -2281,7 +2281,7 @@ if is_browse && let Some(index)=page.tracks.iter().position(|x|x.video_id==t.vid
 
     pub(super) fn drive_backup_page(&mut self, ui: &mut Ui) {
         ui.label(
-            RichText::new("Store this Windows device’s library metadata, playlists, EQ, and Replay statistics in your Google Drive hidden appDataFolder, and sync across devices.")
+            RichText::new("Store this device’s library metadata, playlists, EQ, and Replay statistics in your Google Drive hidden appDataFolder, and sync across devices.")
                 .color(muted(ui))
                 .size(13.),
         );
@@ -2564,7 +2564,7 @@ if is_browse && let Some(index)=page.tracks.iter().position(|x|x.video_id==t.vid
                         ui,
                         &mut preserve_local,
                         "Merge settings, EQ & theme",
-                        "Keep local Windows audio files while applying synced settings",
+                        "Keep local audio files while applying synced settings",
                     );
                     self.drive.pending_restore = Some((dev.clone(), preserve_local));
                     ui.horizontal(|ui| {

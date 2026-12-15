@@ -800,7 +800,7 @@ impl App {
                             ui.label(parts.join("  •  "));
                             section(ui, "Audio output");
                             ui.label(if self.db.output.is_empty() {
-                                "Windows default"
+                                "System default"
                             } else {
                                 &self.db.output
                             });
@@ -809,7 +809,7 @@ impl App {
                                 .output_info()
                                 .as_ref()
                                 .map(crate::wave::OutputInfo::summary_line)
-                                .unwrap_or_else(|| "WASAPI Shared / Exclusive".into());
+                                .unwrap_or_else(|| "System audio".into());
                             ui.label(route_line);
                             ui.label(format!(
                                 "Speed  {:.2}×     Crossfade  {:.1} s",

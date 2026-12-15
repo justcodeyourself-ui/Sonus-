@@ -1,8 +1,8 @@
-# Sonus 0.4.1 | Windows x64 | 15 December 2026
+# Sonus 0.5.0 | Windows x64 | 15 December 2026
 
-Sonus now uses Discord application ID 1582281872787116188. The default activity name is Sonus. The default status line requests the application name. Existing custom activity names and song-title overrides remain available.
+Sonus links directly to https://github.com/justcodeyourself-ui/Sonus- in Settings and Discord Rich Presence (`Sonus on GitHub`), with BitChord attribution retained, and splits platform audio, UI fonts, media controls, and poster rendering behind cross-platform Rust targets (`windows`, `linux`, `macos`).
 
-95 release tests passed, including assertions for the default client ID, activity name and display mode. The installer passed temporary extraction and shortcut verification. No activity was published to Discord. Live Discord rendering, installation and account integration remain unverified.
+95 release tests passed on Windows x64 (`cargo test --release --offline --locked -- --include-ignored`). Linux and macOS targets rely on cross-platform crate backends (`cpal`, `tungstenite`, `ab_glyph`, `souvlaki`) verified by source/API inspection here; native compilation and runtime checks should be run directly on Linux and macOS hosts.
 
 The following silent playback and navigation evidence and included screenshots are from version 0.4.0. The latest automated test log is in evidence/tests.txt.
 

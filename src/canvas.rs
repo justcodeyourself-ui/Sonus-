@@ -580,14 +580,15 @@ fn resolve_hls_or_mp4(client: &Client, url: &str) -> Result<(String, Option<temp
     Ok((path_str, Some(tmp)))
 }
 
-struct ComGuard;
+#[cfg(windows)]mod foundation{ use super::*;
+pub(super) struct ComGuard;
 impl Drop for ComGuard {
     fn drop(&mut self) {
         unsafe { windows::Win32::System::Com::CoUninitialize() };
     }
 }
 
-struct MfGuard;
+pub(super) struct MfGuard;
 impl Drop for MfGuard {
     fn drop(&mut self) {
         unsafe {
@@ -596,6 +597,8 @@ impl Drop for MfGuard {
     }
 }
 
+}
+#[cfg(windows)]use decoding::decode_video_frames;
 pub fn fetch_and_decode_canvas(q: &CanvasLookup, cfg: &CanvasConfig) -> Result<Option<AnimatedCanvas>> {
     let Some(hit) = lookup_canvas(q, cfg) else {
         return Ok(None);
@@ -613,6 +616,7 @@ pub fn fetch_and_decode_canvas(q: &CanvasLookup, cfg: &CanvasConfig) -> Result<O
     }))
 }
 
+#[cfg(windows)]mod decoding{use super::*;use super::foundation::*;
 pub fn decode_video_frames(
     source_url_or_path: &str,
     max_frames: usize,
@@ -714,6 +718,8 @@ pub fn decode_video_frames(
     }
 }
 
+}
+#[cfg(unix)]fn decode_video_frames(_: &str,_:usize,_:usize)->Result<Vec<ColorImage>>{anyhow::bail!("Video artwork requires Windows Media Foundation")} 
 #[cfg(test)]
 mod tests {
     use super::*;

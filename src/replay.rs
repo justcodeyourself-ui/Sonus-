@@ -18,6 +18,8 @@ impl Count {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Journal(BTreeMap<u32, BTreeMap<usize, Count>>);
+#[cfg(unix)]pub fn today()->u32{use chrono::Datelike;let t=chrono::Local::now();t.year()as u32*10000+t.month()*100+t.day()}
+#[cfg(windows)]
 pub fn today() -> u32 {
     let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
     u32::from(t.wYear) * 10000 + u32::from(t.wMonth) * 100 + u32::from(t.wDay)
@@ -525,6 +527,8 @@ pub fn rotate_hue(rgb: [u8; 3], degrees: f32) -> [u8; 3] {
     ]
 }
 
+#[cfg(windows)]pub use poster::render_poster_png;
+#[cfg(windows)]mod poster{ use super::*;
 struct GdiDc(windows::Win32::Graphics::Gdi::HDC);
 impl Drop for GdiDc {
     fn drop(&mut self) {
@@ -847,6 +851,8 @@ pub fn render_poster_png(
     Ok(())
 }
 
+}
+#[cfg(unix)]include!("poster_unix.rs");
 #[cfg(test)]
 mod tests {
     use super::*;

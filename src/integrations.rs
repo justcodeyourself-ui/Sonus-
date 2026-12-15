@@ -18,12 +18,12 @@ use std::{
 use url::Url;
 
 pub const DEFAULT_DISCORD_APP_ID: &str = "1582281872787116188";
-pub const PROJECT_URL: &str = "https://github.com/kushagrasinghx/BitChord";
+pub const PROJECT_URL: &str = "https://github.com/justcodeyourself-ui/Sonus-";
 pub const DEFAULT_BUTTON_1: &str = "Listen on YouTube Music";
-pub const DEFAULT_BUTTON_2: &str = "Original project";
+pub const DEFAULT_BUTTON_2: &str = "Sonus on GitHub";
 pub const DEFAULT_LASTFM_ENDPOINT: &str = "https://ws.audioscrobbler.com/2.0/";
 pub const LIBREFM_API_ENDPOINT: &str = "https://libre.fm/2.0/";
-const USER_AGENT: &str = "Sonus (https://github.com/kushagrasinghx/BitChord)";
+const USER_AGENT: &str = "Sonus (https://github.com/justcodeyourself-ui/Sonus-)";
 
 pub enum IntegrationEvent {
     Discord(u64, String),
@@ -184,7 +184,7 @@ impl Now {
             None
         };
         let button2 = if db.discord_button2_visible {
-            let text = if db.discord_button2_text.trim().is_empty() {
+            let text = if matches!(db.discord_button2_text.trim(),""|"Original project"|"Visit BitChord") {
                 DEFAULT_BUTTON_2
             } else {
                 db.discord_button2_text.trim()
@@ -958,6 +958,7 @@ impl Sharing {
         });
     }
 
+    #[cfg(windows)]
     pub fn start_gateway_rpc(&mut self, ev: Events) {
         self.stop_gateway_rpc();
         let token = self.discord_user_token.trim().to_string();
@@ -1279,6 +1280,11 @@ pub fn discord_gateway_presence_json(now: Option<&Now>, status: &str, app_id: &s
     })
 }
 
+#[cfg(windows)]
+use gateway::run_discord_gateway_loop;
+#[cfg(windows)]
+mod gateway{
+use super::*;
 struct WinHttpHandle(*mut std::ffi::c_void);
 unsafe impl Send for WinHttpHandle {}
 unsafe impl Sync for WinHttpHandle {}
@@ -1362,7 +1368,7 @@ fn ws_send_json(ws: &WinHttpHandle, val: &Value) -> bool {
     code == 0
 }
 
-fn run_discord_gateway_loop(
+pub(super) fn run_discord_gateway_loop(
     token: String,
     app_id: String,
     rx: mpsc::Receiver<Option<(Now, String)>>,
@@ -1541,6 +1547,7 @@ fn run_discord_gateway_loop(
     }
 }
 
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1743,6 +1750,8 @@ mod tests {
         assert_eq!(pkt["d"]["activities"][0]["status_display_type"], 0);
         assert_eq!(pkt["d"]["activities"][0]["name"], "Sonus");
         assert_eq!(pkt["d"]["activities"][0]["application_id"], "1582281872787116188");
+        assert_eq!(pkt["d"]["activities"][0]["metadata"]["button_urls"][1],"https://github.com/justcodeyourself-ui/Sonus-");
+        assert_eq!(now.button2.as_ref().unwrap().0,"Sonus on GitHub");
         assert_eq!(pkt["op"], 3);
         assert_eq!(pkt["d"]["status"], "dnd");
         assert_eq!(pkt["d"]["activities"][0]["details"], "Midnight City");

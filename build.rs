@@ -7,6 +7,7 @@ fn main() {
         image::imageops::FilterType::Lanczos3,
     );
     icon.save(path.with_extension("png")).unwrap();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref()!=Ok("windows"){return;}
     icon.save(&path).unwrap();
     winresource::WindowsResource::new()
         .set_icon(path.to_str().unwrap())

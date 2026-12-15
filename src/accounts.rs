@@ -77,7 +77,7 @@ fn valid(id: &str) -> bool {
 pub fn open(link: &str) -> Result<()> {
     let u = Url::parse(link)?;
     ensure!(
-        u.scheme() == "https"
+        link==crate::integrations::PROJECT_URL || u.scheme() == "https"
             && matches!(
                 u.host_str(),
                 Some(
@@ -92,6 +92,12 @@ pub fn open(link: &str) -> Result<()> {
             ),
         "Unknown service"
     );
+    #[cfg(unix)]{
+        let opener=if cfg!(target_os="macos"){"open"}else{"xdg-open"};
+        let mut child=std::process::Command::new(opener).arg(link).spawn()?;
+        std::thread::spawn(move||{let _=child.wait();});
+    }
+    #[cfg(windows)]{
     use windows::{
         Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
         core::{HSTRING, w},
@@ -110,6 +116,7 @@ pub fn open(link: &str) -> Result<()> {
         result.0 as usize > 32,
         "Windows could not open the default browser"
     );
+    }
     Ok(())
 }
 fn callback(request: &str, state: &str) -> Result<String> {

@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod accounts;
 mod audio;
 mod automix;
@@ -19,7 +19,8 @@ mod replay;
 mod spotify;
 mod view;
 mod watch;
-mod wave;
+#[cfg(windows)]mod wave;
+#[cfg(unix)]#[path="wave_unix.rs"]mod wave;
 use accounts::{Entry, Query, Service, Session};
 use anyhow::Result;
 use eframe::egui::{self, Context, Key, ViewportCommand as Cmd};
@@ -37,6 +38,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+#[cfg(not(target_os="linux"))]
 use tray_icon::{
     TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{Menu, MenuEvent, MenuItem},
@@ -148,12 +150,14 @@ enum Event {
 }
 #[derive(Clone)]
 struct Events(Sender<Event>, Context, isize);
+#[cfg(windows)]
 use windows::Win32::{
     Foundation::HWND,
     UI::WindowsAndMessaging::{PostMessageW, SW_RESTORE, ShowWindowAsync, WM_PAINT},
 };
 impl Events {
     fn send(&self, e: Event) {
+#[cfg(windows)]
         if self.2 != 0 && matches!(e, Event::Action(Action::Raise | Action::Quit)) {
             unsafe {
                 let _ = ShowWindowAsync(HWND(self.2 as _), SW_RESTORE);
@@ -163,6 +167,7 @@ impl Events {
         self.1.request_repaint();
     }
 }
+#[cfg(not(target_os="linux"))]
 fn tray(events: Events) -> Result<TrayIcon> {
     let menu = Menu::new();
     let mut actions = vec![];
@@ -205,14 +210,17 @@ fn tray(events: Events) -> Result<TrayIcon> {
         .with_icon(tray_icon::Icon::from_rgba(ico.into_raw(), 32, 32)?)
         .build()?)
 }
-fn media(cc: &eframe::CreationContext<'_>, events: Events) -> Result<MediaControls> {
-    let RawWindowHandle::Win32(h) = cc.window_handle()?.as_raw() else {
+fn media(_cc: &eframe::CreationContext<'_>, events: Events) -> Result<MediaControls> {
+#[cfg(windows)]
+    let RawWindowHandle::Win32(h) = _cc.window_handle()?.as_raw() else {
         anyhow::bail!("Windows handle unavailable")
     };
     let mut c = MediaControls::new(PlatformConfig {
         display_name: "Sonus",
         dbus_name: "sonus",
+#[cfg(windows)]
         hwnd: Some(h.hwnd.get() as _),
+#[cfg(unix)]hwnd:None,
     })?;
     c.attach(move |a| events.send(Event::Action(a)))?;
     Ok(c)
@@ -334,6 +342,7 @@ struct App {
     staged: Option<audio::Staged>,
     preparing: Option<(u64, usize)>,
     media: Option<MediaControls>,
+#[cfg(not(target_os="linux"))]
     tray: Option<TrayIcon>,
     quitting: bool,
     hidden: bool,
@@ -412,6 +421,7 @@ pub(crate) fn wallpaper_uv(win: [f32; 4], mon: [f32; 4], tex: [f32; 2]) -> egui:
     )
 }
 
+#[cfg(windows)]
 pub(crate) fn window_and_monitor_rect(hwnd: isize) -> Option<([f32; 4], [f32; 4])> {
     if hwnd == 0 {
         return None;
@@ -443,6 +453,7 @@ pub(crate) fn window_and_monitor_rect(hwnd: isize) -> Option<([f32; 4], [f32; 4]
     }
 }
 
+#[cfg(windows)]
 fn resolve_wallpaper_path() -> Option<PathBuf> {
     if let Ok(hkcu) =
         winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Control Panel\\Desktop")
@@ -462,6 +473,7 @@ fn resolve_wallpaper_path() -> Option<PathBuf> {
     None
 }
 
+#[cfg(windows)]
 fn spawn_wallpaper_load(ev: Events) {
     thread::spawn(move || {
         let Some(path) = resolve_wallpaper_path() else {
@@ -483,6 +495,7 @@ fn spawn_wallpaper_load(ev: Events) {
     });
 }
 
+#[cfg(windows)]
 fn apply_window_glass(hwnd: isize, _glass: bool, light: bool) {
     if hwnd == 0 {
         return;
@@ -549,8 +562,11 @@ impl App {
             _ => 0,
         };
         let events = Events(tx, ctx.clone(), hwnd);
+#[cfg(not(target_os="linux"))]
         let tray = tray(events.clone());
         let media = media(cc, events.clone());
+#[cfg(target_os="linux")]let warning=media.as_ref().err().map(|e|(e.to_string(),Instant::now()));
+#[cfg(not(target_os="linux"))]
         let warning = tray
             .as_ref()
             .err()
@@ -566,6 +582,7 @@ impl App {
             Default::default(),
         );
         view::style(ctx, db.light);
+#[cfg(windows)]
         apply_window_glass(hwnd, db.glass, db.light);
         let init_glass = Some((db.glass, db.light));
         let analyzer = automix::AnalyzerCache::load(&home);
@@ -620,6 +637,7 @@ impl App {
         if db.discord_rpc_enabled && !skip_rpc {
             sharing.start_rpc(events.clone());
         }
+#[cfg(windows)]
         if !skip_rpc {
             #[cfg(feature="qa")]if !qa_flag(){spawn_wallpaper_load(events.clone());}
 #[cfg(not(feature="qa"))]spawn_wallpaper_load(events.clone());
@@ -667,7 +685,7 @@ impl App {
             staged: None,
             preparing: None,
             media: media.ok(),
-            tray: tray.ok(),
+            #[cfg(not(target_os="linux"))]tray: tray.ok(),
             quitting: false,
             hidden: false,
             background: Default::default(),
@@ -1507,7 +1525,7 @@ impl App {
         };
         let key = format!("{}|{}|{}", track.title, track.artist, track.album);
         self.canvas.requested_key = key.clone();
-        if !self.db.animated_canvas {
+        if cfg!(unix)|| !self.db.animated_canvas {
             self.canvas.status = "Animated Canvas disabled in settings".into();
             return;
         }
@@ -1874,13 +1892,17 @@ impl App {
         }
         self.hidden = true;
         ctx.send_viewport_cmd(Cmd::Visible(false));
+#[cfg(windows)]
         let hwnd = self.events.2;
         self.background = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
         let run = self.background.clone();
         // A hidden window does not receive normal compositor-driven repaints.
         // Keep advancing local queue state without laying out or drawing the UI.
+#[cfg(unix)]let context=ctx.clone();
         thread::spawn(move || {
             while run.load(std::sync::atomic::Ordering::Acquire) {
+#[cfg(unix)]context.request_repaint();
+#[cfg(windows)]
                 if hwnd == 0
                     || unsafe {
                         PostMessageW(
@@ -1899,7 +1921,9 @@ impl App {
         });
     }
     fn tray_ready(&self) -> bool {
-        self.tray.as_ref().is_some_and(|t| t.rect().is_some())
+#[cfg(windows)]{self.tray.as_ref().is_some_and(|t|t.rect().is_some())}
+#[cfg(target_os="linux")]{false}
+#[cfg(target_os="macos")]{self.tray.is_some()}
     }
     fn smtc(&mut self, meta: bool) {
         let playing = self.engine.playing();
@@ -2117,6 +2141,7 @@ impl App {
     fn action(&mut self, a: Action) {
         match a {
             Action::Quit => {
+#[cfg(not(target_os="linux"))]
                 self.tray.take();
                 self.quitting = true;
                 self.events.1.send_viewport_cmd(Cmd::Close);
@@ -3670,6 +3695,7 @@ impl eframe::App for App {
                 self.hide(ctx);
             } else {
                 // Remove the tray icon while the Win32 message loop & HWND are still alive.
+#[cfg(not(target_os="linux"))]
                 self.tray.take();
             }
         }
@@ -3688,7 +3714,7 @@ impl eframe::App for App {
             self.import(dropped, false)
         }
         self.frame_seq = self.frame_seq.wrapping_add(1);
-        if self.frame_seq == 2 {
+        #[cfg(windows)]if self.frame_seq == 2 {
             apply_window_glass(self.events.2, self.db.glass, self.db.light);
         }
         self.keys(ctx);
@@ -3706,6 +3732,7 @@ impl eframe::App for App {
             self.dirty()
         }
         self.flush();
+#[cfg(not(target_os="linux"))]
         self.tray.take();
         self.media.take();
         self.engine.stop();
@@ -3715,17 +3742,22 @@ impl eframe::App for App {
 fn qa_flag() -> bool {
     std::env::args().any(|a| a == "--qa") || std::env::var_os("SONUS_QA").is_some()
 }
+fn profile_path()->Result<PathBuf>{
+#[cfg(windows)]{Ok(PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(||".".into())).join("BitChordNative"))}
+#[cfg(unix)]{
+let home=PathBuf::from(std::env::var_os("HOME").ok_or_else(||anyhow::anyhow!("Missing HOME"))?);
+#[cfg(target_os="macos")]return Ok(home.join("Library/Application Support/Sonus"));
+#[cfg(target_os="linux")]return Ok(std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p|p.is_absolute()).unwrap_or_else(||home.join(".local/share")).join("sonus"));
+}
+}
 fn run() -> Result<()> {
     #[cfg(feature = "qa")]
     let home = if qa_flag() {
         std::env::current_dir()?.join("qa-output")
     } else {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into()))
-            .join("BitChordNative")
-    };
-    #[cfg(not(feature = "qa"))]
-    let home = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into()))
-        .join("BitChordNative");
+profile_path()?
+};
+#[cfg(not(feature="qa"))]let home=profile_path()?;
     fs::create_dir_all(home.join("art"))?;
     let guard = fs::OpenOptions::new()
         .read(true)
@@ -3736,8 +3768,8 @@ fn run() -> Result<()> {
     guard.try_lock().map_err(|_|anyhow::anyhow!("Sonus is already running or the library is locked. Check the taskbar and system tray."))?;
     let db = Library::load(&home)?;
     let viewport = egui::ViewportBuilder::default()
-        .with_decorations(false)
-        .with_transparent(false)
+        .with_decorations(cfg!(unix))
+        .with_transparent(cfg!(unix))
         .with_inner_size([1180., 760.])
         .with_min_inner_size([820., 550.])
         .with_icon(eframe::icon_data::from_png_bytes(ICON)?);

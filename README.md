@@ -7,13 +7,13 @@
 
 # Sonus
 
-### Native Liquid-Glass Music Client for Windows
+### Native Cross-Platform Liquid-Glass Music Client (Windows · Linux · macOS)
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-0.4.1--preview-d60017?style=for-the-badge&labelColor=0d1117)](VERIFICATION.md)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-1f2328?style=for-the-badge&labelColor=0d1117)](#build)
-[![Built With](https://img.shields.io/badge/built%20with-Rust%20%2B%20WASAPI-fa586a?style=for-the-badge&labelColor=0d1117)](#build)
+[![Version](https://img.shields.io/badge/version-0.5.0--preview-d60017?style=for-the-badge&labelColor=0d1117)](VERIFICATION.md)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-1f2328?style=for-the-badge&labelColor=0d1117)](#build)
+[![Repository](https://img.shields.io/badge/GitHub-justcodeyourself--ui%2FSonus---d60017?style=for-the-badge&labelColor=0d1117)](https://github.com/justcodeyourself-ui/Sonus-)
 [![License](https://img.shields.io/badge/license-GPLv3-0d1117?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
 <br/>
@@ -26,7 +26,7 @@
 
 > [!IMPORTANT]
 > **Inspired by [BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh and contributors.
-> Sonus is a standalone native Rust implementation for Windows (`Sonus.exe`) inspired by BitChord's architecture, audio capabilities, and client workflow.
+> Sonus is a standalone native Rust desktop music client targeting Windows, Linux, and macOS (`https://github.com/justcodeyourself-ui/Sonus-`).
 > Sonus is not affiliated with, endorsed by, or connected to Google, YouTube, Spotify, or Discord in any way.
 
 ---
@@ -42,8 +42,7 @@
 #### Playback & Audio Pipeline
 - **YouTube Music streaming & search** — Browse home mixes, live search suggestions, Up-Next radio, and stream ranged AAC/M4A/Opus audio via InnerTube.
 - **Broad local codec support** — FLAC, ALAC, AAC, M4A, M4B, MP3, OGG Vorbis, WAV, and AIFF with folder watching and tag parsing.
-- **High-detail WASAPI routing** — Opens `WASAPI Shared (RAW)` (`AudioCategory_Media` + `AUDCLNT_STREAMOPTIONS_RAW`) to bypass Windows/OEM APO compression while keeping Discord and voice calls audible, plus **Call-Aware Bit-Perfect Exclusive** output that yields back to Shared RAW automatically whenever a voice/capture session becomes active.
-- **Live output hot-swap** — Automatically tracks switching between headphones and laptop speakers (including endpoint unplug recovery).
+- **Native OS audio engines** — Windows uses `WASAPI Shared (RAW)` (`AudioCategory_Media` + `AUDCLNT_STREAMOPTIONS_RAW`) plus Call-Aware **Bit-Perfect WASAPI Exclusive** switching and automatic Headphone ↔ Speaker endpoint recovery; Linux (ALSA/PulseAudio/PipeWire) and macOS (CoreAudio) route natively through `cpal`.
 - **Gapless playback, Crossfade & AutoMix** — Equal-power crossfade and DJ-style tempo/filter transitions.
 - **Equalizer & DSP** — 10-band Parametric SVF / 5-band Classic / Tone Grid EQ, loudness normalization, channel balance, skip silence, playback speed (`0.5×–2.0×`), and sleep fade timer.
 
@@ -51,12 +50,11 @@
     <td width="50%" valign="top">
 
 #### Experience & Connectivity
-- **Obsidian & Crimson Liquid-Glass UI** — Native `eframe`/`glow` desktop interface with Windows wallpaper blur integration, glossy refractive glass controls, light/dark modes, and **Reduce motion** accessibility.
-- **Blended song-artwork cards** — Browse categories and curated playlist cards dynamically blend real song and playlist artwork instead of static icons.
+- **Obsidian & Crimson Liquid-Glass UI** — Native `eframe`/`glow` interface with Windows DWM wallpaper blur, macOS/Linux window compositor support, bundled `sonus-symbols.ttf` glyphs, light/dark modes, and **Reduce motion** accessibility.
+- **Blended song-artwork cards** — Browse categories and Featured Public Playlists blend real song and playlist artwork directly across rounded cards instead of static vector emblems.
 - **Live synced lyrics** — Word-level and timed LRC/LRCLIB highlighting with smooth focus scrolling, manual offset adjustment, and seek-on-click.
-- **Spotify & Motion Canvas** — Public Spotify playlist/embed import with automatic YouTube Music track matching, optional Spotify PKCE library view, and animated Canvas playback.
-- **Listen Together & Presence** — Synchronized listening rooms with invite codes/links, zero-login Windows Discord Rich Presence IPC (`Sonus`), Last.fm, ListenBrainz, WebDAV folder browsing, and Replay listening statistics with poster export.
-- **Windows desktop native** — SMTC media key integration, optional system tray controls, atomic profile persistence, and per-user installer (`Sonus-Setup.exe`).
+- **Spotify, Canvas & Listen Together** — Public Spotify playlist/embed import with YouTube Music track matching, optional Spotify PKCE library view, synchronized Listen Together rooms, WebDAV streaming/downloads, and Replay listening stats with poster export (`GDI` on Windows, `ab_glyph` on Linux/macOS).
+- **Zero-login Discord Rich Presence & Media Keys** — Sends local Discord RPC IPC status (`Sonus`) featuring `"Sonus on GitHub"` (`https://github.com/justcodeyourself-ui/Sonus-`), plus OS media controls (SMTC / MPRIS2 / Now Playing) and system tray on Windows and macOS.
 
     </td>
   </tr>
@@ -68,23 +66,26 @@
 
 ## <a id="inspiration"></a>Inspiration & Upstream Credits
 
-Sonus began as a native Windows x64 Rust rewrite inspired by **[BitChord](https://github.com/kushagrasinghx/BitChord)** (by Kushagra Singh and contributors), bringing BitChord's playback depth, audiophile pipeline, synced lyrics, AutoMix, Listen Together, and desktop-first workflow into a zero-Electron, zero-WebView native Windows binary.
+Sonus began as a native Rust port inspired by **[BitChord](https://github.com/kushagrasinghx/BitChord)** by Kushagra Singh and contributors — bringing BitChord's audio pipeline depth, synced lyrics, AutoMix, Listen Together protocol compatibility, and desktop-first workflows into an Electron-free, WebView-free native desktop binary.
 
-- **Original project inspiration**: [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord) — core feature scope, parity benchmark (`PARITY.md`), settings architecture, and Listen Together protocol compatibility.
-- **Audio & Lyrics Ecosystem**: Inspired by community tooling including [Mornye](https://github.com/mornyeapp/Mornye) (bit-perfect reference concepts), [LRCLIB](https://lrclib.net), and [am-lyrics](https://github.com/binimum/am-lyrics).
+- **Repository**: [justcodeyourself-ui/Sonus-](https://github.com/justcodeyourself-ui/Sonus-)
+- **Original project inspiration**: [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord) — feature blueprint, settings parity audit (`PARITY.md`), and party wire protocol.
+- **Ecosystem references**: [Mornye](https://github.com/mornyeapp/Mornye) (bit-perfect concepts), [LRCLIB](https://lrclib.net), [am-lyrics](https://github.com/binimum/am-lyrics), and [Pictogrammers @mdi/font](https://pictogrammers.com/) (`assets/sonus-symbols.ttf`).
 
-The existing `%LOCALAPPDATA%\BitChordNative` profile path, backup reader, and party wire protocol are preserved so upgrading from earlier preview builds keeps your library, favorites, mixes, and search history intact.
+Profile directories preserve existing library data:
+- **Windows**: `%LOCALAPPDATA%\BitChordNative`
+- **macOS**: `~/Library/Application Support/Sonus`
+- **Linux**: `$XDG_DATA_HOME/sonus` (or `~/.local/share/sonus`)
 
 ---
 
 ## <a id="start"></a>Start Listening
 
-Run `Sonus.exe` directly or install per-user via `Sonus-Setup.exe` (no administrator privileges required; neither install nor uninstall modifies your music files).
+On Windows, run `Sonus.exe` directly or install per-user via `Sonus-Setup.exe` (no administrator privileges required; neither install nor uninstall modifies your music files). On Linux or macOS, launch the compiled `Sonus` binary directly.
 
-1. **Stream immediately or index local music** — Search YouTube Music from the default Search bar, browse category/mix cards, or drag-and-drop local audio files and folders onto the window.
-2. **Customize the dock & stage** — Click track artwork or title in the bottom floating dock to open **Now Playing**, live **Lyrics**, **Up Next**, or the **Audio Pipeline** inspector (`Volume`, `Mute`, `EQ`, `Speed`, `Driver Route`, and `Bit-Perfect`).
-3. **Save offline** — Download tracks inside the app library cleanly without overwriting existing files.
-4. **Optional account links** — Open **Settings → Accounts** for optional Spotify PKCE, Last.fm, ListenBrainz, WebDAV, or Google Drive backup; Discord Rich Presence works automatically on Windows without login.
+1. **Stream immediately or index local music** — Search YouTube Music from the default Search bar, click any artwork-blended category or playlist card, or drag-and-drop local audio files and folders onto the window.
+2. **Control Dock & Stage** — Adjust dock volume/mute cleanly at any time, or click track art/title for **Now Playing**, live **Lyrics**, **Up Next**, and the **Audio Pipeline** inspector.
+3. **Links & Presence** — Click **GitHub** in **Settings** (or via **Sonus on GitHub** in Settings footer / Discord Rich Presence) to open `https://github.com/justcodeyourself-ui/Sonus-`. Discord Rich Presence works locally without login on Windows, macOS, and Linux.
 
 ---
 
@@ -103,19 +104,27 @@ Run `Sonus.exe` directly or install per-user via `Sonus-Setup.exe` (no administr
 
 ## <a id="build"></a>Build from Source
 
-Requires a Windows x64 environment with stable Rust (MSVC toolchain), MSVC Build Tools, and the Windows SDK resource compiler (`rc.exe`). Run commands from the repository root in PowerShell:
+Requires stable Rust (edition 2024 toolchain). Platform notes:
+
+- **Windows x64**: MSVC Build Tools + Windows SDK (`rc.exe`).
+- **Linux (X11 / Wayland)**: system development packages for ALSA, D-Bus, OpenSSL, and display headers (e.g. Debian/Ubuntu: `libasound2-dev libdbus-1-dev libssl-dev pkg-config`, plus DejaVu/Noto fonts for UI & poster export).
+- **macOS**: Xcode Command Line Tools (`CoreAudio`, `OpenGL`/`AppKit`, `MediaPlayer`).
 
 ```powershell
-# Run full release unit & loopback test suite (includes silent codec fixtures)
+# Run release tests (includes silent codec fixtures)
 cargo test --release --locked --bin Sonus -- --include-ignored
 
-# Run automated QA frame + timing capture (writes to qa-output/)
+# Build the native Sonus binary (Windows, Linux, or macOS)
+cargo build --release --locked --bin Sonus
+```
+
+Windows-specific QA & per-user installer verification commands:
+
+```powershell
+# Run automated Windows QA capture (writes to qa-output/)
 cargo run --release --locked --features qa --bin Sonus -- --qa
 
-# Build the production executable
-cargo build --release --locked --bin Sonus
-
-# Build the self-extracting per-user installer (optional)
+# Build and verify Sonus-Setup.exe (Windows)
 $env:SONUS_RELEASE_EXE = (Resolve-Path .\target\release\Sonus.exe).Path
 cargo build --release --locked --features installer --bin Sonus-Setup
 Start-Process .\target\release\Sonus-Setup.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru
@@ -127,6 +136,6 @@ See [VERIFICATION.md](VERIFICATION.md) for recorded test evidence and [PARITY.md
 
 ## <a id="disclaimer"></a>Disclaimer & <a id="license"></a>License
 
-Sonus is an independent, community-driven open-source desktop client inspired by BitChord. It is **not** affiliated with or endorsed by Google LLC, YouTube Music, Spotify AB, or Discord Inc. You are responsible for ensuring any media streamed, cached, or saved complies with applicable copyright laws and service terms.
+Sonus is an independent open-source audio client inspired by BitChord (`https://github.com/justcodeyourself-ui/Sonus-`). It is **not** affiliated with or endorsed by Google LLC, YouTube Music, Spotify AB, or Discord Inc. Users are responsible for complying with applicable copyright laws and provider terms.
 
 Distributed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) and [THIRD-PARTY.txt](THIRD-PARTY.txt) for license terms and dependency notices.

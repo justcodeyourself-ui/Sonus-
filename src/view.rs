@@ -84,6 +84,45 @@ pub fn style(ctx: &Context, light: bool) {
             }
         }
     }
+    #[cfg(unix)]{
+    f.font_data.insert("icons".into(),Arc::new(FontData::from_static(include_bytes!("../assets/sonus-symbols.ttf"))));
+    let body_paths: &[&str] = &[
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+    ];
+    let bold_paths: &[&str] = &[
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+    ];
+    let indic_paths: &[&str] = &[
+        "/System/Library/Fonts/Kohinoor.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf",
+    ];
+    let cjk_paths: &[&str] = &[
+        "/System/Library/Fonts/PingFang.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    ];
+    for (name, paths) in [
+        ("body", body_paths),
+        ("bold", bold_paths),
+        ("indic", indic_paths),
+        ("cjk", cjk_paths),
+    ] {
+       if let Some(bytes)=paths.iter().find_map(|p|fs::read(p).ok()){
+        f.font_data.insert(name.into(),Arc::new(FontData::from_owned(bytes)));
+        if name=="body"{stack.insert(0,name.into())}else if name!="bold"{stack.push(name.into())}
+       }
+    }}
     f.families.insert(Family::Proportional, stack.clone());
     for name in ["bold", "icons"] {
         let mut list = stack.clone();
@@ -2564,11 +2603,12 @@ impl App {
         ui.vertical_centered(|ui|{
  ui.set_width(sw);ui.with_layout(Layout::top_down(Align::Min),|ui|{
  ui.horizontal(|ui|{
-let width=(ui.available_width()-326.).max(140.);
+let width=(ui.available_width()-407.).max(140.);
     let r=ui.add(TextEdit::singleline(&mut self.settings_query).desired_width(width).font(body(15.)).hint_text("Search settings").margin(Margin::symmetric(12,10)));
     if r.has_focus()&&ui.input(|i|i.key_pressed(Key::Escape)){self.settings_query.clear()}
     if self.settings_query.is_empty(){ui.add_space(32.)}else if glyph(ui,"\u{e711}","Clear",false).clicked(){self.settings_query.clear()}
 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+if ui.button("GitHub").on_hover_text(integrations::PROJECT_URL).clicked(){if let Err(e)=accounts::open(integrations::PROJECT_URL){self.notify(e.to_string())}}
 if ui.button("Library & privacy").clicked(){self.go(Data)}
 let accounts=ui.button("Accounts");
 #[cfg(feature="qa")] if self.qa_active{ui.ctx().data_mut(|d|d.insert_temp(Id::new("verify-accounts"),accounts.rect.center()));}
@@ -2612,12 +2652,12 @@ let show_audio = show_sec(
                     ComboBox::from_id_salt("output")
                         .width(290.)
                         .selected_text(if old_output.is_empty() {
-                            "Windows default"
+                            "System default"
                         } else {
                             &old_output
                         })
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.db.output, String::new(), "Windows default");
+                            ui.selectable_value(&mut self.db.output, String::new(), "System default");
                             for (_, name) in &self.devices {
                                 ui.selectable_value(&mut self.db.output, name.clone(), name);
                             }
@@ -2630,6 +2670,7 @@ let show_audio = show_sec(
                     }
                 });
                 ui.add_space(6.);
+#[cfg(windows)]{
                 ui.horizontal_wrapped(|ui| {
                     ui.add_sized([145., 26.], Label::new(RichText::new("Driver route").color(muted(ui))));
                     for (m, label) in [
@@ -2658,12 +2699,13 @@ let show_audio = show_sec(
                         }
                     }
                 });
+}
                 ui.add_space(4.);
                 setting_toggle(
                     ui,
                     &mut self.db.bit_perfect_mode,
                     "Bit-Perfect DSP Bypass",
-                    "Bypass EQ, normalization, balance & speed; select WASAPI Exclusive above for hardware lock",
+                    "Bypass EQ, normalization, balance & speed; the audio device may still resample",
                 );
                 if old_output != self.db.output
                     || old_mode != self.db.output_mode
@@ -2684,7 +2726,7 @@ let show_audio = show_sec(
                     .output_info()
                     .as_ref()
                     .map(wave::OutputInfo::summary_line)
-                    .unwrap_or_else(|| "WASAPI Shared / Exclusive (opens on playback)".into());
+                    .unwrap_or_else(|| "System audio (opens on playback)".into());
                 ui.add_space(2.);
                 ui.label(RichText::new(route_summary).color(muted(ui)).size(12.5));
                 ui.add_space(4.);
@@ -3405,6 +3447,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                     "Animated artwork colors",
                     "Subtle black & crimson gradient wash on Now Playing",
                 );
+#[cfg(windows)]{
                 change |= setting_toggle(
                     ui,
                     &mut self.db.animated_canvas,
@@ -3423,6 +3466,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                     "Static album artwork while paused",
                     "",
                 );
+}
                 change |= setting_toggle(ui, &mut self.db.hide_recents, "Hide Recently Played on Home", "");
                 change |= setting_toggle(ui, &mut self.db.hide_picks, "Hide Top Picks on Home", "");
                 if self.tray_ready() {
@@ -3430,7 +3474,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                         ui,
                         &mut self.db.close_to_tray,
                         "Keep playing in system tray",
-                        "Minimize to the Windows notification area on close",
+                        "Minimize to the notification area on close",
                     );
                 }
                 ui.add_space(4.);
@@ -3451,7 +3495,7 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(format!(
-                            "Windows media controls: {}   •   Tray: {}",
+                            "Media controls: {}   •   Tray: {}",
                             if self.media.is_some() { "Connected" } else { "Unavailable" },
                             if self.tray_ready() { "Connected" } else { "Unavailable" }
                         ))
@@ -3513,7 +3557,8 @@ self.appearance(ui);section(ui,"Window & motion");glass_card(ui, |ui| {
         }
 if matches==0{ui.add_space(20.);ui.label("No matching settings. Try “audio”, “storage” or “appearance”.");}
         ui.add_space(15.);
-        ui.label(RichText::new("Sonus 0.4.1 preview   •   GPLv3   •   Based on BitChord by kushagrasinghx and contributors").color(muted(ui)));
+        ui.hyperlink_to("Sonus on GitHub",integrations::PROJECT_URL);
+ui.label(RichText::new("Sonus 0.5.0 preview   •   GPLv3   •   Based on BitChord by kushagrasinghx and contributors").color(muted(ui)));
             });
         });
         if change {
@@ -5118,6 +5163,7 @@ impl App {
                     ctx.transform_layer_shapes(layer,transform);
                 }
             });
+#[cfg(windows)]
         self.window_chrome(ctx);
         self.dialogs(ctx);
         self.blocked_dialog(ctx);

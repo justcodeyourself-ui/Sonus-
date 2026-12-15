@@ -106,7 +106,7 @@ impl App {
         let want_glass = (self.db.glass, self.db.light);
         if self.last_window_glass != Some(want_glass) {
             self.last_window_glass = Some(want_glass);
-            crate::apply_window_glass(self.events.2, self.db.glass, self.db.light);
+            #[cfg(windows)]crate::apply_window_glass(self.events.2, self.db.glass, self.db.light);
         }
         ctx.data_mut(|d| d.insert_temp(Id::new("glass-mode"), self.db.glass));
         if self.db.glass {
@@ -117,7 +117,7 @@ impl App {
                 .and_then(|k| self.art.get(k))
                 .map(|(_, pal)| *pal);
             let layer = ctx.layer_painter(LayerId::background());
-            if let Some(tex) = &self.wallpaper {
+            #[cfg(windows)]if let Some(tex) = &self.wallpaper {
                 let uv = if let Some((wr, mr)) = crate::window_and_monitor_rect(self.events.2) {
                     crate::wallpaper_uv(wr, mr, self.wallpaper_size)
                 } else {
@@ -261,7 +261,7 @@ impl App {
             }
         });
         if self.db.glass {
-            ui.label("Liquid glass blurs the desktop and wallpaper cleanly behind Sonus.");
+            ui.label("Glass appearance depends on your desktop compositor.");
         }
     }
     pub(super) fn dock(&mut self, ctx: &Context) {

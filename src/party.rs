@@ -725,7 +725,9 @@ fn parse_json_or_err<T: for<'de> Deserialize<'de>>(resp: reqwest::blocking::Resp
     Ok(serde_json::from_str(&text)?)
 }
 
-fn winhttp_connect_party(
+#[cfg(windows)]use win_ws::*;
+#[cfg(windows)]mod win_ws{use super::*;
+pub(super) fn winhttp_connect_party(
     base: &str,
     code: &str,
     token: &str,
@@ -800,7 +802,7 @@ fn winhttp_connect_party(
     }
 }
 
-struct WinHttpHandle(*mut std::ffi::c_void);
+pub(super) struct WinHttpHandle(pub(super) *mut std::ffi::c_void);
 unsafe impl Send for WinHttpHandle {}
 unsafe impl Sync for WinHttpHandle {}
 impl Drop for WinHttpHandle {
@@ -813,7 +815,7 @@ impl Drop for WinHttpHandle {
     }
 }
 
-fn party_ws_send(ws: &WinHttpHandle, val: &Value) -> bool {
+pub(super) fn party_ws_send(ws: &WinHttpHandle, val: &Value) -> bool {
     use windows::Win32::Networking::WinHttp::{
         WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, WinHttpWebSocketSend,
     };
@@ -827,7 +829,7 @@ fn party_ws_send(ws: &WinHttpHandle, val: &Value) -> bool {
     }
 }
 
-fn run_party_ws_loop(
+pub(super) fn run_party_ws_loop(
     base: String,
     code: String,
     token: String,
@@ -943,6 +945,8 @@ fn run_party_ws_loop(
     }
 }
 
+}
+#[cfg(unix)]include!("party_unix.rs");
 fn dispatch_party_frame(generation: u64, recv_ms: u64, frame: &Value, ev: &crate::Events) {
     match frame["type"].as_str().unwrap_or_default() {
         "welcome" => {
@@ -1797,6 +1801,7 @@ mod tests {
         assert!(clock.server_now_ms().is_some());
     }
 
+#[cfg(windows)]
     #[test]
     fn local_party_server_roundtrip_over_http_and_ws() {
         let stop = Arc::new(AtomicBool::new(false));
